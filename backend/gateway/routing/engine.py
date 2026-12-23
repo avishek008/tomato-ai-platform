@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from backend.gateway.providers.registry import (
+    ProviderRegistry,
     provider_registry,
 )
 
@@ -11,6 +12,24 @@ from backend.gateway.routing.metadata import (
 
 
 class RoutingEngine:
+
+    def __init__(
+        self,
+        registry: ProviderRegistry | None = None,
+        metadata: dict[str, ProviderMetadata] | None = None,
+    ):
+
+        self.registry = (
+            registry
+            if registry is not None
+            else provider_registry
+        )
+
+        self.metadata = (
+            metadata
+            if metadata is not None
+            else PROVIDER_METADATA
+        )
 
     @staticmethod
     def estimate_cost(
@@ -42,8 +61,8 @@ class RoutingEngine:
     ) -> list[str]:
 
         providers = [
-            PROVIDER_METADATA[name]
-            for name in provider_registry.list_providers()
+            self.metadata[name]
+            for name in self.registry.list_providers()
         ]
 
         if policy == "cheapest":
@@ -70,19 +89,22 @@ class RoutingEngine:
             )
 
         else:
+
             raise ValueError(
                 f"Unsupported routing policy: {policy}"
             )
 
-        # Prefer explicitly requested known models
         for provider in providers:
 
             if requested_model in (
                 provider.name,
                 provider.model,
             ):
+
                 providers.remove(provider)
+
                 providers.insert(0, provider)
+
                 break
 
         return [

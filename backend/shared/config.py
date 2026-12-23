@@ -1,3 +1,6 @@
+from decimal import Decimal
+from typing import Literal
+
 from functools import lru_cache
 from pathlib import Path
 
@@ -52,6 +55,33 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.1-flash-lite"
 
     openrouter_model: str = "openrouter/free"
+
+    # Provider execution configuration
+
+    provider_mode: Literal["mock", "live"] = "mock"
+
+    provider_connect_timeout: float = Field(
+        default=5.0,
+        gt=0,
+    )
+
+    provider_request_timeout: float = Field(
+        default=30.0,
+        gt=0,
+    )
+
+    provider_max_connections: int = Field(
+        default=30,
+        ge=1,
+    )
+
+    # Internal INR conversion rate for metered costs
+
+    usd_to_inr: Decimal = Field(
+        default=Decimal("90.00"),
+        gt=0,
+        allow_inf_nan=False,
+    )
 
     # Semantic cache settings
     cache_enabled: bool = True
