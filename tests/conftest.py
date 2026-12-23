@@ -66,7 +66,6 @@ async def eval_client(db_connection):
     test_app = FastAPI()
 
     test_app.include_router(eval_router)
-    test_app.include_router(eval_router)
     test_app.include_router(chat_router)
 
     async def override_get_db():
