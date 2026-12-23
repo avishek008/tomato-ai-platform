@@ -2,11 +2,14 @@ import asyncio
 
 import httpx
 
-from backend.gateway.providers.registry import (
-    provider_registry,
+from backend.gateway.providers.base import BaseLLMProvider
+
+from backend.gateway.providers.openai_compatible import (
+    InvalidProviderResponseError,
 )
 
 from backend.gateway.routing.engine import (
+    RoutingEngine,
     routing_engine,
 )
 
@@ -35,18 +38,56 @@ class ProviderExecutor:
     def __init__(
         self,
         policy: RetryPolicy = retry_policy,
+        *,
+        engine: RoutingEngine = routing_engine,
     ):
 
         self.retry = policy
 
+        self.engine = engine
+
+        self.registry = engine.registry
+
+        self.metadata = engine.metadata
+
         self.breakers = {
             name: CircuitBreaker()
-            for name in provider_registry.list_providers()
+            for name in self.registry.list_providers()
         }
+
+    @staticmethod
+    def _quota_exhausted(
+        exc: httpx.HTTPStatusError,
+    ) -> bool:
+
+        if exc.response.status_code != 429:
+            return False
+
+        try:
+            payload = exc.response.json()
+
+        except ValueError:
+            return False
+
+        if not isinstance(payload, dict):
+            return False
+
+        error = payload.get("error")
+
+        if not isinstance(error, dict):
+            return False
+
+        return (
+            error.get("type") == "insufficient_quota"
+            or error.get("code") in (
+                "insufficient_quota",
+                "credit_balance_exhausted",
+            )
+        )
 
     async def _attempt(
         self,
-        provider,
+        provider: BaseLLMProvider,
         request: ChatCompletionRequest,
         breaker: CircuitBreaker,
         generation: int,
@@ -55,15 +96,16 @@ class ProviderExecutor:
 
         clock = asyncio.get_running_loop().time
 
-        # Half-open providers receive only one probe
         probe = breaker.state == CircuitState.HALF_OPEN
 
         retries = 0 if probe else self.retry.max_retries
 
         for attempt in range(retries + 1):
 
-            # Stop if the circuit changed or time expired
-            if generation != breaker.generation or clock() >= end:
+            if generation != breaker.generation:
+                break
+
+            if clock() >= end:
                 break
 
             try:
@@ -79,7 +121,25 @@ class ProviderExecutor:
                         request
                     )
 
+            except InvalidProviderResponseError:
+
+                # Invalid provider output cannot be trusted.
+                # Move to the next provider.
+                break
+
             except (TimeoutError, httpx.HTTPError) as exc:
+
+                if isinstance(exc, httpx.HTTPStatusError):
+
+                    status = exc.response.status_code
+
+                    # Retrying cannot restore exhausted credits.
+                    if self._quota_exhausted(exc):
+                        break
+
+                    # Provider credential or access failure.
+                    if status in (401, 403):
+                        break
 
                 if not self.retry.is_retryable(exc):
                     raise
@@ -107,13 +167,15 @@ class ProviderExecutor:
 
         deadline = clock() + self.retry.total_timeout
 
-        ranked = routing_engine.rank_providers(
+        input_tokens = sum(
+            len(message.content.split())
+            for message in request.messages
+        )
+
+        ranked = self.engine.rank_providers(
             policy=policy,
             requested_model=request.model,
-            input_tokens=sum(
-                len(message.content.split())
-                for message in request.messages
-            ),
+            input_tokens=input_tokens,
             output_tokens=request.max_tokens,
         )
 
@@ -124,7 +186,7 @@ class ProviderExecutor:
             if now >= deadline:
                 break
 
-            # Request-scoped chaos injection
+            # Request-scoped chaos injection.
             if name == failed_provider:
                 continue
 
@@ -132,13 +194,11 @@ class ProviderExecutor:
 
             generation = breaker.acquire()
 
-            # Circuit is open or another probe is running
             if generation is None:
                 continue
 
             try:
 
-                # Reserve time for remaining providers
                 remaining = len(ranked) - index
 
                 end = now + (
@@ -146,11 +206,11 @@ class ProviderExecutor:
                 ) / remaining
 
                 result = await self._attempt(
-                    provider_registry.get(name),
-                    request,
-                    breaker,
-                    generation,
-                    end,
+                    provider=self.registry.get(name),
+                    request=request,
+                    breaker=breaker,
+                    generation=generation,
+                    end=end,
                 )
 
                 if result is None:

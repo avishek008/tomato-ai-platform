@@ -14,22 +14,79 @@ from backend.shared.redis_client import (
     get_redis,
 )
 
+import httpx
+
+from backend.gateway.providers.factory import (
+    create_provider_runtime,
+)
+
+from backend.gateway.routing.engine import RoutingEngine
+
+from backend.gateway.routing.executor import (
+    ProviderExecutor,
+)
+
 
 settings = get_settings()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Manage application resources during startup and shutdown."""
 
     redis = create_redis_client()
 
     app.state.redis = redis
 
     try:
-        yield
+
+        timeout = httpx.Timeout(
+            settings.provider_request_timeout,
+            connect=settings.provider_connect_timeout,
+        )
+
+        limits = httpx.Limits(
+            max_connections=(
+                settings.provider_max_connections
+            ),
+            max_keepalive_connections=min(
+                10,
+                settings.provider_max_connections,
+            ),
+        )
+
+        async with httpx.AsyncClient(
+            timeout=timeout,
+            limits=limits,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+
+            runtime = create_provider_runtime(
+                settings=settings,
+                client=client,
+            )
+
+            engine = RoutingEngine(
+                registry=runtime.registry,
+                metadata=runtime.metadata,
+            )
+
+            executor = ProviderExecutor(
+                engine=engine,
+            )
+
+            app.state.provider_runtime = runtime
+
+            app.state.provider_registry = runtime.registry
+
+            app.state.routing_engine = engine
+
+            app.state.provider_executor = executor
+
+            yield
 
     finally:
+
         await redis.aclose()
 
 

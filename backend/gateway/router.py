@@ -1,10 +1,13 @@
 from typing import Annotated
 
+import httpx
+
 from fastapi import (
     APIRouter,
     Depends,
     Header,
     HTTPException,
+    Request,
     Response,
 )
 
@@ -30,6 +33,7 @@ from backend.gateway.schemas import (
 )
 
 from backend.shared.config import get_settings
+
 from backend.shared.redis_client import get_redis
 
 
@@ -45,6 +49,7 @@ router = APIRouter(
 )
 async def chat_completions(
     request: ChatCompletionRequest,
+    http_request: Request,
     response: Response,
     tenant: Annotated[
         TenantContext,
@@ -74,6 +79,14 @@ async def chat_completions(
 
     settings = get_settings()
 
+    # Resolve the executor for every valid request.
+    executor = getattr(
+        http_request.app.state,
+        "provider_executor",
+        provider_executor,
+    )
+
+    # Request-scoped chaos injection.
     failed_provider = None
 
     if settings.eval_enabled and x_tomato_chaos:
@@ -87,8 +100,9 @@ async def chat_completions(
             ].strip()
 
     try:
+
         completion, provider_name, fallback_used = (
-            await provider_executor.execute(
+            await executor.execute(
                 request=request,
                 policy=tenant.routing_policy,
                 failed_provider=failed_provider,
@@ -100,9 +114,25 @@ async def chat_completions(
         raise HTTPException(
             status_code=503,
             detail="All LLM providers are unavailable",
-        )
+        ) from None
 
-    response.headers["X-Tomato-Provider"] = provider_name
+    except httpx.HTTPStatusError as exc:
+
+        if exc.response.status_code in (400, 422):
+
+            raise HTTPException(
+                status_code=400,
+                detail="The provider rejected the request",
+            ) from None
+
+        raise HTTPException(
+            status_code=502,
+            detail="Upstream provider request failed",
+        ) from None
+
+    response.headers["X-Tomato-Provider"] = (
+        provider_name
+    )
 
     response.headers["X-Tomato-Fallback"] = (
         str(fallback_used).lower()

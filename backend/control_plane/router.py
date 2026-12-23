@@ -1,6 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    Request,
+    Response,
+)
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +17,9 @@ from backend.control_plane.schemas import (
 
 from backend.control_plane.services import create_eval_team
 
-from backend.gateway.providers.registry import provider_registry
+from backend.gateway.providers.registry import (
+    provider_registry,
+)
 
 from backend.shared.database import get_db
 
@@ -29,7 +36,10 @@ router = APIRouter(
 )
 async def create_team(
     response: Response,
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[
+        AsyncSession,
+        Depends(get_db),
+    ],
     payload: EvalTeamRequest | None = None,
 ) -> EvalTeamResponse:
 
@@ -49,8 +59,16 @@ async def create_team(
     "/providers",
     response_model=EvalProvidersResponse,
 )
-async def list_providers() -> EvalProvidersResponse:
+async def list_providers(
+    request: Request,
+) -> EvalProvidersResponse:
+
+    registry = getattr(
+        request.app.state,
+        "provider_registry",
+        provider_registry,
+    )
 
     return EvalProvidersResponse(
-        providers=provider_registry.list_providers()
+        providers=registry.list_providers()
     )
