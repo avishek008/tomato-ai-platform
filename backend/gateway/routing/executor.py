@@ -2,7 +2,13 @@ import asyncio
 
 import httpx
 
-from backend.gateway.providers.base import BaseLLMProvider
+from backend.gateway.budgets.execution import (
+    RequestBudget,
+)
+
+from backend.gateway.providers.base import (
+    BaseLLMProvider,
+)
 
 from backend.gateway.providers.openai_compatible import (
     InvalidProviderResponseError,
@@ -87,11 +93,13 @@ class ProviderExecutor:
 
     async def _attempt(
         self,
+        provider_name: str,
         provider: BaseLLMProvider,
         request: ChatCompletionRequest,
         breaker: CircuitBreaker,
         generation: int,
         end: float,
+        budget: RequestBudget | None = None,
     ) -> ChatCompletionResponse | None:
 
         clock = asyncio.get_running_loop().time
@@ -108,36 +116,95 @@ class ProviderExecutor:
             if clock() >= end:
                 break
 
-            try:
+            reservation_id = None
 
-                limit = min(
-                    end,
-                    clock() + self.retry.attempt_timeout,
+            # Reserve before each individual provider call.
+            if budget is not None:
+
+                reservation_id = await budget.reserve(
+                    provider=self.metadata[provider_name],
+                    request=request,
                 )
+
+            # Reservation may have waited for a database lock.
+            # Release it if inference can no longer begin.
+            if (
+                clock() >= end
+                or generation != breaker.generation
+            ):
+
+                if (
+                    budget is not None
+                    and reservation_id is not None
+                ):
+                    await budget.release(
+                        reservation_id
+                    )
+
+                break
+
+            limit = min(
+                end,
+                clock() + self.retry.attempt_timeout,
+            )
+
+            try:
 
                 async with asyncio.timeout_at(limit):
 
-                    return await provider.chat_completion(
-                        request
+                    completion = (
+                        await provider.chat_completion(
+                            request
+                        )
                     )
 
-            except InvalidProviderResponseError:
+            except asyncio.CancelledError as exc:
 
-                # Invalid provider output cannot be trusted.
-                # Move to the next provider.
+                if (
+                    budget is not None
+                    and reservation_id is not None
+                ):
+
+                    await budget.handle_failure(
+                        reservation_id,
+                        exc,
+                    )
+
+                raise
+
+            except InvalidProviderResponseError as exc:
+
+                if (
+                    budget is not None
+                    and reservation_id is not None
+                ):
+
+                    await budget.handle_failure(
+                        reservation_id,
+                        exc,
+                    )
+
                 break
 
             except (TimeoutError, httpx.HTTPError) as exc:
+
+                if (
+                    budget is not None
+                    and reservation_id is not None
+                ):
+
+                    await budget.handle_failure(
+                        reservation_id,
+                        exc,
+                    )
 
                 if isinstance(exc, httpx.HTTPStatusError):
 
                     status = exc.response.status_code
 
-                    # Retrying cannot restore exhausted credits.
                     if self._quota_exhausted(exc):
                         break
 
-                    # Provider credential or access failure.
                     if status in (401, 403):
                         break
 
@@ -147,12 +214,45 @@ class ProviderExecutor:
                 if attempt == retries:
                     break
 
-                delay = self.retry.calculate_delay(attempt)
+                delay = self.retry.calculate_delay(
+                    attempt
+                )
 
                 if clock() + delay >= end:
                     break
 
                 await asyncio.sleep(delay)
+
+                continue
+
+            except Exception as exc:
+
+                # Unexpected provider failures may still
+                # have incurred a charge.
+                if (
+                    budget is not None
+                    and reservation_id is not None
+                ):
+
+                    await budget.mark_pending(
+                        reservation_id
+                    )
+
+                raise
+
+            # Settlement is outside the provider retry block.
+            # An accounting failure must never repeat inference.
+            if (
+                budget is not None
+                and reservation_id is not None
+            ):
+
+                await budget.settle(
+                    reservation_id,
+                    completion,
+                )
+
+            return completion
 
         return None
 
@@ -161,7 +261,22 @@ class ProviderExecutor:
         request: ChatCompletionRequest,
         policy: str,
         failed_provider: str | None = None,
+        *,
+        budget: RequestBudget | None = None,
     ) -> tuple[ChatCompletionResponse, str, bool]:
+
+        # Prevent unmetered execution of live providers.
+        if budget is None and any(
+            name not in (
+                "mock-primary",
+                "mock-secondary",
+            )
+            for name in self.registry.list_providers()
+        ):
+
+            raise RuntimeError(
+                "Live provider execution requires budget accounting"
+            )
 
         clock = asyncio.get_running_loop().time
 
@@ -186,7 +301,7 @@ class ProviderExecutor:
             if now >= deadline:
                 break
 
-            # Request-scoped chaos injection.
+            # Chaos-skipped providers consume no budget.
             if name == failed_provider:
                 continue
 
@@ -194,6 +309,7 @@ class ProviderExecutor:
 
             generation = breaker.acquire()
 
+            # Open circuits consume no budget.
             if generation is None:
                 continue
 
@@ -206,11 +322,13 @@ class ProviderExecutor:
                 ) / remaining
 
                 result = await self._attempt(
+                    provider_name=name,
                     provider=self.registry.get(name),
                     request=request,
                     breaker=breaker,
                     generation=generation,
                     end=end,
+                    budget=budget,
                 )
 
                 if result is None:

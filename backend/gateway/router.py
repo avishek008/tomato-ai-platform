@@ -13,9 +13,23 @@ from fastapi import (
 
 from redis.asyncio import Redis
 
+from sqlalchemy.exc import SQLAlchemyError
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from backend.gateway.auth import (
     TenantContext,
     get_current_tenant,
+)
+
+from backend.gateway.budgets.execution import (
+    RequestBudget,
+)
+
+from backend.gateway.budgets.exceptions import (
+    BudgetError,
+    InsufficientINRBudgetError,
+    InsufficientTokenBudgetError,
 )
 
 from backend.gateway.limits.dependencies import (
@@ -33,6 +47,8 @@ from backend.gateway.schemas import (
 )
 
 from backend.shared.config import get_settings
+
+from backend.shared.database import get_db
 
 from backend.shared.redis_client import get_redis
 
@@ -59,6 +75,10 @@ async def chat_completions(
         Redis,
         Depends(get_redis),
     ],
+    session: Annotated[
+        AsyncSession,
+        Depends(get_db),
+    ],
     x_tomato_chaos: Annotated[
         str | None,
         Header(alias="X-Tomato-Chaos"),
@@ -66,6 +86,7 @@ async def chat_completions(
 ) -> ChatCompletionResponse:
 
     if request.stream:
+
         raise HTTPException(
             status_code=501,
             detail="Streaming is not implemented yet",
@@ -79,14 +100,17 @@ async def chat_completions(
 
     settings = get_settings()
 
-    # Resolve the executor for every valid request.
     executor = getattr(
         http_request.app.state,
         "provider_executor",
         provider_executor,
     )
 
-    # Request-scoped chaos injection.
+    budget = RequestBudget(
+        session=session,
+        tenant=tenant,
+    )
+
     failed_provider = None
 
     if settings.eval_enabled and x_tomato_chaos:
@@ -106,14 +130,68 @@ async def chat_completions(
                 request=request,
                 policy=tenant.routing_policy,
                 failed_provider=failed_provider,
+                budget=budget,
             )
         )
+
+    except InsufficientINRBudgetError:
+
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "message": "Team INR budget exceeded",
+                "type": "budget_error",
+                "code": "inr_budget_exceeded",
+            },
+            headers={
+                "X-Tomato-Request-ID": str(
+                    budget.request_id
+                ),
+            },
+        ) from None
+
+    except InsufficientTokenBudgetError:
+
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "message": "Team token budget exceeded",
+                "type": "budget_error",
+                "code": "token_budget_exceeded",
+            },
+            headers={
+                "X-Tomato-Request-ID": str(
+                    budget.request_id
+                ),
+            },
+        ) from None
+
+    except (BudgetError, SQLAlchemyError):
+
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "message": "Budget accounting unavailable",
+                "type": "service_error",
+                "code": "budget_service_unavailable",
+            },
+            headers={
+                "X-Tomato-Request-ID": str(
+                    budget.request_id
+                ),
+            },
+        ) from None
 
     except ProvidersUnavailableError:
 
         raise HTTPException(
             status_code=503,
             detail="All LLM providers are unavailable",
+            headers={
+                "X-Tomato-Request-ID": str(
+                    budget.request_id
+                ),
+            },
         ) from None
 
     except httpx.HTTPStatusError as exc:
@@ -136,6 +214,10 @@ async def chat_completions(
 
     response.headers["X-Tomato-Fallback"] = (
         str(fallback_used).lower()
+    )
+
+    response.headers["X-Tomato-Request-ID"] = (
+        str(budget.request_id)
     )
 
     return completion

@@ -2,7 +2,9 @@ import asyncio
 import time
 import uuid
 
-from backend.gateway.providers.base import BaseLLMProvider
+from backend.gateway.providers.base import (
+    BaseLLMProvider,
+)
 
 from backend.gateway.schemas import (
     AssistantMessage,
@@ -15,7 +17,11 @@ from backend.gateway.schemas import (
 
 class MockProvider(BaseLLMProvider):
 
-    def __init__(self, model_name: str = "mock-model"):
+    def __init__(
+        self,
+        model_name: str = "mock-model",
+    ):
+
         self.model_name = model_name
 
     async def chat_completion(
@@ -27,16 +33,36 @@ class MockProvider(BaseLLMProvider):
 
         last_message = request.messages[-1].content
 
-        response_text = f"Mock response: {last_message}"
+        response_text = (
+            f"Mock response: {last_message}"
+        )
 
         prompt_tokens = sum(
             len(message.content.split())
             for message in request.messages
         )
 
-        completion_tokens = len(response_text.split())
+        words = response_text.split()
 
-        total_tokens = prompt_tokens + completion_tokens
+        if len(words) > request.max_tokens:
+
+            response_text = " ".join(
+                words[:request.max_tokens]
+            )
+
+            finish_reason = "length"
+
+        else:
+
+            finish_reason = "stop"
+
+        completion_tokens = len(
+            response_text.split()
+        )
+
+        total_tokens = (
+            prompt_tokens + completion_tokens
+        )
 
         return ChatCompletionResponse(
             id=f"chatcmpl-{uuid.uuid4().hex}",
@@ -50,7 +76,7 @@ class MockProvider(BaseLLMProvider):
                         role="assistant",
                         content=response_text,
                     ),
-                    finish_reason="stop",
+                    finish_reason=finish_reason,
                 )
             ],
             usage=TokenUsage(
