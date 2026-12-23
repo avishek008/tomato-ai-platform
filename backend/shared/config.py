@@ -34,8 +34,24 @@ class Settings(BaseSettings):
     control_plane_port: int = 8001
 
     # LLM provider settings
+
     openai_api_key: SecretStr = SecretStr("")
+
     groq_api_key: SecretStr = SecretStr("")
+
+    gemini_api_key: SecretStr = SecretStr("")
+
+    openrouter_api_key: SecretStr = SecretStr("")
+
+    # Provider model configuration
+
+    openai_model: str = "gpt-4.1-mini"
+
+    groq_model: str = "openai/gpt-oss-20b"
+
+    gemini_model: str = "gemini-3.1-flash-lite"
+
+    openrouter_model: str = "openrouter/free"
 
     # Semantic cache settings
     cache_enabled: bool = True
