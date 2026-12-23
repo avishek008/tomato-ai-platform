@@ -8,9 +8,15 @@ from fastapi import (
     Response,
 )
 
+from redis.asyncio import Redis
+
 from backend.gateway.auth import (
     TenantContext,
     get_current_tenant,
+)
+
+from backend.gateway.limits.dependencies import (
+    enforce_rate_limit,
 )
 
 from backend.gateway.routing.executor import (
@@ -24,6 +30,7 @@ from backend.gateway.schemas import (
 )
 
 from backend.shared.config import get_settings
+from backend.shared.redis_client import get_redis
 
 
 router = APIRouter(
@@ -43,6 +50,10 @@ async def chat_completions(
         TenantContext,
         Depends(get_current_tenant),
     ],
+    redis: Annotated[
+        Redis,
+        Depends(get_redis),
+    ],
     x_tomato_chaos: Annotated[
         str | None,
         Header(alias="X-Tomato-Chaos"),
@@ -54,6 +65,12 @@ async def chat_completions(
             status_code=501,
             detail="Streaming is not implemented yet",
         )
+
+    await enforce_rate_limit(
+        tenant=tenant,
+        redis=redis,
+        response=response,
+    )
 
     settings = get_settings()
 

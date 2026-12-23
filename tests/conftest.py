@@ -21,6 +21,14 @@ from backend.gateway.resilience.circuit_breaker import (
     CircuitBreaker,
 )
 
+from uuid import uuid4
+
+from backend.shared.redis_client import create_redis_client
+
+from backend.gateway.limits.rate_limiter import (
+    SlidingWindowRateLimiter,
+)
+
 from backend.gateway.resilience.retry import RetryPolicy
 
 from backend.gateway.providers.registry import (
@@ -30,6 +38,43 @@ from backend.gateway.providers.registry import (
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+@pytest.fixture
+async def test_redis(monkeypatch):
+
+    redis = create_redis_client()
+
+    namespace = uuid4().hex
+
+    created_keys = set()
+
+    def build_test_key(api_key_id):
+
+        key = (
+            f"tomato:test:{namespace}:"
+            f"ratelimit:{api_key_id}"
+        )
+
+        created_keys.add(key)
+
+        return key
+
+    monkeypatch.setattr(
+        SlidingWindowRateLimiter,
+        "build_key",
+        staticmethod(build_test_key),
+    )
+
+    try:
+        yield redis
+
+    finally:
+        try:
+            if created_keys:
+                await redis.delete(*created_keys)
+
+        finally:
+            await redis.aclose()
 
 
 @pytest.fixture
@@ -61,9 +106,11 @@ async def db_connection():
 
 
 @pytest.fixture
-async def eval_client(db_connection):
+async def eval_client(db_connection, test_redis):
 
     test_app = FastAPI()
+
+    test_app.state.redis = test_redis
 
     test_app.include_router(eval_router)
     test_app.include_router(chat_router)
