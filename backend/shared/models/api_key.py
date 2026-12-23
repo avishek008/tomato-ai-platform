@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     String,
     func,
+    UniqueConstraint,
 )
 
 from sqlalchemy.dialects.postgresql import UUID
@@ -25,6 +26,14 @@ if TYPE_CHECKING:
 class APIKey(Base):
 
     __tablename__ = "api_keys"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "team_id",
+            "id",
+            name="uq_api_keys_team_id_id",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
