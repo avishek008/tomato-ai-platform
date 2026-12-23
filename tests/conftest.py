@@ -15,7 +15,17 @@ from sqlalchemy.pool import NullPool
 from backend.control_plane.router import router as eval_router
 from backend.shared.config import get_settings
 from backend.shared.database import get_db
+from backend.gateway.routing.executor import provider_executor
 
+from backend.gateway.resilience.circuit_breaker import (
+    CircuitBreaker,
+)
+
+from backend.gateway.resilience.retry import RetryPolicy
+
+from backend.gateway.providers.registry import (
+    provider_registry,
+)
 
 @pytest.fixture
 def anyio_backend():
@@ -99,4 +109,26 @@ async def authenticated_client(eval_client):
         f"Bearer {api_key}"
     )
 
-    yield eval_client      
+    yield eval_client    
+
+@pytest.fixture(autouse=True)
+def isolate_provider_resilience(monkeypatch):
+
+    fresh_breakers = {
+        name: CircuitBreaker()
+        for name in provider_registry.list_providers()
+    }
+
+    monkeypatch.setattr(
+        provider_executor,
+        "breakers",
+        fresh_breakers,
+    )
+
+    monkeypatch.setattr(
+        provider_executor,
+        "retry",
+        RetryPolicy(
+            base_delay=0.001,
+        ),
+    )    
