@@ -1,9 +1,8 @@
-from fastapi.testclient import TestClient
-
-from backend.gateway.main import app
+import pytest
 
 
-client = TestClient(app)
+pytestmark = pytest.mark.anyio
+
 
 CHAT_ENDPOINT = "/v1/chat/completions"
 
@@ -20,8 +19,10 @@ def create_payload():
     }
 
 
-def test_chat_completion_success():
-    response = client.post(
+async def test_chat_completion_success(
+    authenticated_client,
+):
+    response = await authenticated_client.post(
         CHAT_ENDPOINT,
         json=create_payload(),
     )
@@ -35,22 +36,25 @@ def test_chat_completion_success():
     assert data["id"].startswith("chatcmpl-")
 
 
-def test_chat_completion_content():
-    response = client.post(
+async def test_chat_completion_content(
+    authenticated_client,
+):
+    response = await authenticated_client.post(
         CHAT_ENDPOINT,
         json=create_payload(),
     )
 
     data = response.json()
-
     message = data["choices"][0]["message"]
 
     assert message["role"] == "assistant"
     assert message["content"] == "Mock response: Hello Tomato AI"
 
 
-def test_chat_completion_usage():
-    response = client.post(
+async def test_chat_completion_usage(
+    authenticated_client,
+):
+    response = await authenticated_client.post(
         CHAT_ENDPOINT,
         json=create_payload(),
     )
@@ -62,11 +66,13 @@ def test_chat_completion_usage():
     assert usage["total_tokens"] == 8
 
 
-def test_empty_messages_rejected():
+async def test_empty_messages_rejected(
+    authenticated_client,
+):
     payload = create_payload()
     payload["messages"] = []
 
-    response = client.post(
+    response = await authenticated_client.post(
         CHAT_ENDPOINT,
         json=payload,
     )
@@ -74,11 +80,13 @@ def test_empty_messages_rejected():
     assert response.status_code == 422
 
 
-def test_invalid_temperature_rejected():
+async def test_invalid_temperature_rejected(
+    authenticated_client,
+):
     payload = create_payload()
     payload["temperature"] = 100
 
-    response = client.post(
+    response = await authenticated_client.post(
         CHAT_ENDPOINT,
         json=payload,
     )
@@ -86,11 +94,13 @@ def test_invalid_temperature_rejected():
     assert response.status_code == 422
 
 
-def test_unknown_model_accepted():
+async def test_unknown_model_accepted(
+    authenticated_client,
+):
     payload = create_payload()
     payload["model"] = "unknown-model-123"
 
-    response = client.post(
+    response = await authenticated_client.post(
         CHAT_ENDPOINT,
         json=payload,
     )
@@ -98,11 +108,13 @@ def test_unknown_model_accepted():
     assert response.status_code == 200
 
 
-def test_streaming_not_implemented():
+async def test_streaming_not_implemented(
+    authenticated_client,
+):
     payload = create_payload()
     payload["stream"] = True
 
-    response = client.post(
+    response = await authenticated_client.post(
         CHAT_ENDPOINT,
         json=payload,
     )
@@ -110,7 +122,11 @@ def test_streaming_not_implemented():
     assert response.status_code == 501
 
 
-def test_chat_get_method_rejected():
-    response = client.get(CHAT_ENDPOINT)
+async def test_chat_get_method_rejected(
+    authenticated_client,
+):
+    response = await authenticated_client.get(
+        CHAT_ENDPOINT
+    )
 
     assert response.status_code == 405

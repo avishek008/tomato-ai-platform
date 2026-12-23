@@ -26,3 +26,8 @@ class EvalTeamRequest(BaseModel):
 class EvalTeamResponse(BaseModel):
 
     api_key: str
+
+
+class EvalProvidersResponse(BaseModel):
+
+    providers: list[str]

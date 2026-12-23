@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from backend.gateway.router import router as chat_router
+
 from sqlalchemy.pool import NullPool
 
 from backend.control_plane.router import router as eval_router
@@ -54,6 +56,8 @@ async def eval_client(db_connection):
     test_app = FastAPI()
 
     test_app.include_router(eval_router)
+    test_app.include_router(eval_router)
+    test_app.include_router(chat_router)
 
     async def override_get_db():
 
@@ -75,3 +79,24 @@ async def eval_client(db_connection):
     ) as client:
 
         yield client
+
+@pytest.fixture
+async def authenticated_client(eval_client):
+
+    response = await eval_client.post(
+        "/api/eval/team",
+        json={
+            "rpm": 60,
+            "budget_inr": 500,
+        },
+    )
+
+    assert response.status_code == 200
+
+    api_key = response.json()["api_key"]
+
+    eval_client.headers["Authorization"] = (
+        f"Bearer {api_key}"
+    )
+
+    yield eval_client      

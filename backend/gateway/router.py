@@ -2,8 +2,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from backend.gateway.auth import (
+    TenantContext,
+    get_current_tenant,
+)
+
 from backend.gateway.providers.base import BaseLLMProvider
-from backend.gateway.providers.mock_provider import MockProvider
+from backend.gateway.providers.registry import provider_registry
 
 from backend.gateway.schemas import (
     ChatCompletionRequest,
@@ -18,8 +23,7 @@ router = APIRouter(
 
 
 def get_provider() -> BaseLLMProvider:
-    return MockProvider()
-
+    return provider_registry.get("mock-primary")
 
 @router.post(
     "/chat/completions",
@@ -27,7 +31,14 @@ def get_provider() -> BaseLLMProvider:
 )
 async def chat_completions(
     request: ChatCompletionRequest,
-    provider: Annotated[BaseLLMProvider, Depends(get_provider)],
+    tenant: Annotated[
+        TenantContext,
+        Depends(get_current_tenant),
+    ],
+    provider: Annotated[
+        BaseLLMProvider,
+        Depends(get_provider),
+    ],
 ) -> ChatCompletionResponse:
 
     if request.stream:

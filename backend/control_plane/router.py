@@ -5,11 +5,15 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.control_plane.schemas import (
+    EvalProvidersResponse,
     EvalTeamRequest,
     EvalTeamResponse,
 )
 
 from backend.control_plane.services import create_eval_team
+
+from backend.gateway.providers.registry import provider_registry
+
 from backend.shared.database import get_db
 
 
@@ -39,3 +43,14 @@ async def create_team(
     response.headers["Cache-Control"] = "no-store"
 
     return result
+
+
+@router.get(
+    "/providers",
+    response_model=EvalProvidersResponse,
+)
+async def list_providers() -> EvalProvidersResponse:
+
+    return EvalProvidersResponse(
+        providers=provider_registry.list_providers()
+    )
