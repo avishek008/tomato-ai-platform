@@ -83,6 +83,9 @@ async def lifespan(app: FastAPI):
 
             app.state.provider_executor = executor
 
+            from backend.gateway.cache.service import setup_cache
+            await setup_cache(app.state, settings)
+
             yield
 
     finally:

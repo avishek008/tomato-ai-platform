@@ -1,5 +1,7 @@
 from typing import Annotated
 
+from backend.gateway.cache.service import lookup, remember
+
 import httpx
 
 from fastapi import (
@@ -146,7 +148,8 @@ async def chat_completions(
     # Both execution paths and all retries use the same sanitized copy.
     try:
         enforce_topics(request, tenant.blocked_topics)
-        request = redact_request(request).request
+        sanitized = redact_request(request)
+        request = sanitized.request
     except BlockedTopicError:
         raise HTTPException(
             status_code=403,
@@ -256,6 +259,14 @@ async def chat_completions(
 
                 raise
 
+        plan, cached = await lookup(
+            http_request.app.state, settings, session, executor, tenant, request,
+            sanitized.total > 0, failed_provider, request_headers,
+        )
+        if cached is not None:
+            response.headers.update(request_headers)
+            return cached
+
         completion, provider_name, fallback_used = (
             await executor.execute(
                 request=request,
@@ -264,6 +275,9 @@ async def chat_completions(
                 budget=budget,
             )
         )
+
+        await remember(plan, session, settings, budget, completion,
+                       provider_name, fallback_used)
 
     except InvalidOutput:
         raise HTTPException(

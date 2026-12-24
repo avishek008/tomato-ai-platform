@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     )
 
     # Semantic cache settings
+    # Lowercase public FAQ question -> exact approved public answer.
+    cache_approved_answers: dict[str, str] = Field(default_factory=dict)
+
     cache_enabled: bool = True
 
     cache_similarity_threshold: float = Field(
