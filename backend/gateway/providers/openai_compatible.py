@@ -69,20 +69,63 @@ class OpenAICompatibleProvider(BaseLLMProvider):
         request: ChatCompletionRequest,
     ) -> dict:
 
-        return {
+        payload = {
             "model": self.model_name,
 
             "messages": [
-                message.model_dump(exclude_none=True)
+                message.model_dump(
+                    mode="json",
+                    exclude_none=True,
+                )
                 for message in request.messages
             ],
 
             "temperature": request.temperature,
 
-            "max_completion_tokens": request.max_tokens,
+            "max_completion_tokens": (
+                request.max_tokens
+            ),
 
             "stream": False,
         }
+
+        if request.tools is not None:
+
+            payload["tools"] = [
+                tool.model_dump(
+                    mode="json",
+                    exclude_none=True,
+                )
+                for tool in request.tools
+            ]
+
+        if request.tool_choice is not None:
+
+            if isinstance(
+                request.tool_choice,
+                str,
+            ):
+
+                payload["tool_choice"] = (
+                    request.tool_choice
+                )
+
+            else:
+
+                payload["tool_choice"] = (
+                    request.tool_choice.model_dump(
+                        mode="json",
+                        exclude_none=True,
+                    )
+                )
+
+        if request.parallel_tool_calls is not None:
+
+            payload["parallel_tool_calls"] = (
+                request.parallel_tool_calls
+            )
+
+        return payload
 
     def build_stream_payload(
         self,

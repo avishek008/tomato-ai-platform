@@ -137,10 +137,7 @@ class StreamingExecutor:
         ranked = self.executor.engine.rank_providers(
             policy=policy,
             requested_model=request.model,
-            input_tokens=sum(
-                len(message.content.split())
-                for message in request.messages
-            ),
+            input_tokens=request.routing_input_tokens(),
             output_tokens=request.max_tokens,
         )
 

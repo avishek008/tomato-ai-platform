@@ -47,34 +47,64 @@ class RequestBudget:
         provider: ProviderMetadata,
     ) -> int:
 
+        if request.has_tool_context():
+
+            serialized = request.model_dump_json(
+                include={
+                    "messages",
+                    "tools",
+                    "tool_choice",
+                    "parallel_tool_calls",
+                },
+                exclude_none=True,
+            )
+
+            serialized_bytes = len(
+                serialized.encode("utf-8")
+            )
+
+            message_overhead = (
+                32 * len(request.messages)
+            )
+
+            tool_overhead = (
+                64 * len(request.tools or [])
+            )
+
+            return (
+                serialized_bytes
+                + message_overhead
+                + tool_overhead
+                + 128
+            )
+
         if provider.name in (
             "mock-primary",
             "mock-secondary",
         ):
 
             return sum(
-                len(message.content.split())
+                len((message.content or "").split())
                 for message in request.messages
             )
 
-        # Provisional conservative estimate for live models.
-        # Exact provider-specific tokenization comes later.
-
         content_bytes = sum(
-            len(message.content.encode("utf-8"))
+            len(
+                (message.content or "").encode(
+                    "utf-8"
+                )
+            )
             for message in request.messages
         )
 
-        message_overhead = 32 * len(
-            request.messages
+        message_overhead = (
+            32 * len(request.messages)
         )
-
-        request_overhead = 128
 
         return (
             content_bytes
             + message_overhead
-            + request_overhead
+            + 128
         )
 
     async def reserve(

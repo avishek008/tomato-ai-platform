@@ -282,10 +282,7 @@ class ProviderExecutor:
 
         deadline = clock() + self.retry.total_timeout
 
-        input_tokens = sum(
-            len(message.content.split())
-            for message in request.messages
-        )
+        input_tokens = request.routing_input_tokens()
 
         ranked = self.engine.rank_providers(
             policy=policy,

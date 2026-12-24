@@ -47,16 +47,15 @@ class MockProvider(BaseLLMProvider):
         request: ChatCompletionRequest,
     ) -> tuple[str, str, TokenUsage]:
 
-        last_message = request.messages[-1].content
+        last_message = (
+            request.messages[-1].content or ""
+        )
 
         response_text = (
             f"Mock response: {last_message}"
         )
 
-        prompt_tokens = sum(
-            len(message.content.split())
-            for message in request.messages
-        )
+        prompt_tokens = request.routing_input_tokens()
 
         words = response_text.split()
 
