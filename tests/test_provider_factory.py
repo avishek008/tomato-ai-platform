@@ -57,6 +57,7 @@ def live_settings():
     return get_settings().model_copy(
         update={
             "provider_mode": "live",
+            "active_providers": "groq,gemini",
             "groq_api_key": SecretStr("test-groq-key"),
             "gemini_api_key": SecretStr("test-gemini-key"),
             "groq_model": "openai/gpt-oss-20b",

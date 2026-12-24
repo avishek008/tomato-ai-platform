@@ -32,6 +32,7 @@ def runtime_settings():
     return get_settings().model_copy(
         update={
             "provider_mode": "live",
+            "active_providers": "groq,gemini",
             "groq_api_key": SecretStr("test-groq-key"),
             "gemini_api_key": SecretStr("test-gemini-key"),
             "groq_model": "openai/gpt-oss-20b",
@@ -269,4 +270,4 @@ async def test_redis_shutdown(
 
         redis.aclose.assert_not_awaited()
 
-    redis.aclose.assert_awaited_once()
+    redis.aclose.assert_awaited_once() 
