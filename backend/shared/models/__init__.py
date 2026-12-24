@@ -13,6 +13,8 @@ from backend.shared.models.budget_reservation import (
 
 from .semantic_cache_entry import SemanticCacheEntry
 
+from .gateway_trace import GatewayTrace
+
 __all__ = [
     "Base",
     "Team",
@@ -20,4 +22,5 @@ __all__ = [
     "TeamBudgetUsage",
     "BudgetReservation",
     "SemanticCacheEntry",
+    "GatewayTrace",
 ]
