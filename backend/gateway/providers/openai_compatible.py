@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+
 import httpx
 
 from pydantic import SecretStr, ValidationError
@@ -9,6 +11,20 @@ from backend.gateway.providers.base import (
 from backend.gateway.schemas import (
     ChatCompletionRequest,
     ChatCompletionResponse,
+)
+
+from backend.gateway.streaming.schemas import (
+    ChatCompletionChunk,
+)
+
+from backend.gateway.streaming.parser import (
+    StreamProtocolError,
+    StreamProviderError,
+)
+
+from backend.gateway.streaming.upstream import (
+    bounded_stream_lines,
+    normalize_provider_stream,
 )
 
 
@@ -68,7 +84,24 @@ class OpenAICompatibleProvider(BaseLLMProvider):
             "stream": False,
         }
 
-    def build_headers(self) -> dict[str, str]:
+    def build_stream_payload(
+        self,
+        request: ChatCompletionRequest,
+    ) -> dict:
+
+        payload = self.build_payload(request)
+
+        payload["stream"] = True
+
+        payload["stream_options"] = {
+            "include_usage": True
+        }
+
+        return payload
+
+    def build_headers(
+        self,
+    ) -> dict[str, str]:
 
         return {
             "Authorization": (
@@ -109,3 +142,70 @@ class OpenAICompatibleProvider(BaseLLMProvider):
             raise InvalidProviderResponseError(
                 "Invalid provider completion response"
             ) from None
+
+    async def stream_chat_completion(
+        self,
+        request: ChatCompletionRequest,
+    ) -> AsyncIterator[ChatCompletionChunk]:
+
+        if not request.stream:
+
+            raise ValueError(
+                "Streaming requires stream=True"
+            )
+
+        payload = self.build_stream_payload(
+            request
+        )
+
+        headers = self.build_headers()
+
+        headers["Accept"] = "text/event-stream"
+
+        async with self.client.stream(
+            "POST",
+            self.endpoint,
+            headers=headers,
+            json=payload,
+        ) as response:
+
+            response.raise_for_status()
+
+            content_type = response.headers.get(
+                "content-type",
+                "",
+            )
+
+            media_type = (
+                content_type
+                .split(";", 1)[0]
+                .strip()
+                .lower()
+            )
+
+            if media_type != "text/event-stream":
+
+                raise InvalidProviderResponseError(
+                    "Expected an SSE provider response"
+                )
+
+            try:
+
+                lines = bounded_stream_lines(
+                    response.aiter_bytes()
+                )
+
+                async for chunk in (
+                    normalize_provider_stream(lines)
+                ):
+
+                    yield chunk
+
+            except (
+                StreamProtocolError,
+                StreamProviderError,
+            ) as exc:
+
+                raise InvalidProviderResponseError(
+                    str(exc)
+                ) from None
