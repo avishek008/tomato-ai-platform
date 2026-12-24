@@ -270,4 +270,4 @@ async def test_redis_shutdown(
 
         redis.aclose.assert_not_awaited()
 
-    redis.aclose.assert_awaited_once() 
+    redis.aclose.assert_awaited_once()

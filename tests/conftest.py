@@ -177,4 +177,4 @@ def isolate_provider_resilience(monkeypatch):
         RetryPolicy(
             base_delay=0.001,
         ),
-    )    
+    )
