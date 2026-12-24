@@ -32,6 +32,7 @@ from backend.gateway.budgets.exceptions import (
     InsufficientTokenBudgetError,
 )
 
+from backend.gateway.guardrails.structured_output import InvalidContract, InvalidOutput, contract
 from backend.gateway.guardrails.exceptions import RedactionError
 from backend.gateway.guardrails.redactor import redact_request
 from backend.gateway.guardrails.topics import BlockedTopicError, enforce_topics
@@ -123,6 +124,18 @@ async def chat_completions(
         Header(alias="X-Tomato-Chaos"),
     ] = None,
 ) -> ChatCompletionResponse | GatewayStreamingResponse:
+
+    if request.response_format is not None:
+        try:
+            schema = contract(request.response_format)
+            if schema is not None and (request.stream or request.has_tool_context()):
+                raise InvalidContract()
+        except InvalidContract:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Invalid response format or unsupported combination",
+                        "type": "invalid_request_error", "code": "invalid_response_format"},
+            ) from None
 
     await enforce_rate_limit(
         tenant=tenant,
@@ -251,6 +264,14 @@ async def chat_completions(
                 budget=budget,
             )
         )
+
+    except InvalidOutput:
+        raise HTTPException(
+            status_code=502,
+            detail={"message": "Provider did not return a valid structured response",
+                    "type": "provider_error", "code": "invalid_structured_output"},
+            headers=request_headers,
+        ) from None
 
     except InsufficientINRBudgetError:
 

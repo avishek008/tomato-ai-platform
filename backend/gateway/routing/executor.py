@@ -6,6 +6,9 @@ from backend.gateway.budgets.execution import (
     RequestBudget,
 )
 
+from backend.gateway.guardrails.repair import prepare, validate_or_repair
+from backend.gateway.guardrails.structured_output import InvalidOutput
+
 from backend.gateway.providers.base import (
     BaseLLMProvider,
 )
@@ -100,13 +103,15 @@ class ProviderExecutor:
         generation: int,
         end: float,
         budget: RequestBudget | None = None,
+        *,
+        single_attempt: bool = False,
     ) -> ChatCompletionResponse | None:
 
         clock = asyncio.get_running_loop().time
 
         probe = breaker.state == CircuitState.HALF_OPEN
 
-        retries = 0 if probe else self.retry.max_retries
+        retries = 0 if probe or single_attempt else self.retry.max_retries
 
         for attempt in range(retries + 1):
 
@@ -282,6 +287,7 @@ class ProviderExecutor:
 
         deadline = clock() + self.retry.total_timeout
 
+        request, schema = prepare(request)
         input_tokens = request.routing_input_tokens()
 
         ranked = self.engine.rank_providers(
@@ -333,6 +339,30 @@ class ProviderExecutor:
                     breaker.record_failure(generation)
 
                     continue
+
+                if schema is not None:
+                    async def repair_once(corrected):
+                        if breaker.state == CircuitState.HALF_OPEN or clock() >= deadline:
+                            return None
+                        try:
+                            return await self._attempt(
+                                provider_name=name,
+                                provider=self.registry.get(name),
+                                request=corrected,
+                                breaker=breaker,
+                                generation=generation,
+                                end=deadline,
+                                budget=budget,
+                                single_attempt=True,
+                            )
+                        except httpx.HTTPError:
+                            raise InvalidOutput("Repair unavailable") from None
+
+                    try:
+                        result = await validate_or_repair(request, schema, result, repair_once)
+                    except InvalidOutput:
+                        breaker.record_failure(generation)
+                        raise
 
                 breaker.record_success(generation)
 

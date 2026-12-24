@@ -113,6 +113,8 @@ class ChatMessage(BaseModel):
 
 class ChatCompletionRequest(ToolConfiguration):
 
+    response_format: dict[str, Any] | None = None
+
     model: str = Field(
         min_length=1
     )

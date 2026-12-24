@@ -106,6 +106,8 @@ def redact_request(request: "ChatCompletionRequest") -> RedactionResult:
     """Sanitize a private copy, preserving tool IDs, names and opaque metadata."""
     counts = Counter()
     try:
+        if getattr(request, "response_format", None):
+            _check_schema(request.response_format)
         clean = request.model_copy(deep=True)
         for message in clean.messages:
             if message.content is not None:

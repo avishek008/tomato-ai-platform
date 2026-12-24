@@ -55,6 +55,12 @@ class MockProvider(BaseLLMProvider):
             f"Mock response: {last_message}"
         )
 
+        # Echo the supplied candidate for deterministic structured-output checks.
+        if request.response_format and request.response_format.get("type") in (
+            "json_object", "json_schema"
+        ):
+            response_text = last_message
+
         prompt_tokens = request.routing_input_tokens()
 
         words = response_text.split()

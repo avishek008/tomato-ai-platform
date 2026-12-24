@@ -67,6 +67,8 @@ def _fields(request: "ChatCompletionRequest") -> Iterator[str]:
         for call in message.tool_calls or ():
             yield call.function.name
             yield from _strings(call.function.parsed_arguments())
+    if getattr(request, "response_format", None):
+        yield from _strings(request.response_format)
     for tool in request.tools or ():
         yield tool.function.name
         if tool.function.description:
