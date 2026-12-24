@@ -32,6 +32,9 @@ from backend.gateway.budgets.exceptions import (
     InsufficientTokenBudgetError,
 )
 
+from backend.gateway.guardrails.exceptions import RedactionError
+from backend.gateway.guardrails.redactor import redact_request
+
 from backend.gateway.limits.dependencies import (
     enforce_rate_limit,
 )
@@ -122,6 +125,19 @@ async def chat_completions(
         redis=redis,
         response=response,
     )
+
+    # Both execution paths and all retries use the same sanitized copy.
+    try:
+        request = redact_request(request).request
+    except RedactionError:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Unable to sanitize request",
+                "type": "guardrail_error",
+                "code": "redaction_failed",
+            },
+        ) from None
 
     settings = get_settings()
 
