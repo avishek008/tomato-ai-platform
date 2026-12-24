@@ -11,10 +11,13 @@ from backend.shared.models.budget_reservation import (
 )
 
 
+from .semantic_cache_entry import SemanticCacheEntry
+
 __all__ = [
     "Base",
     "Team",
     "APIKey",
     "TeamBudgetUsage",
     "BudgetReservation",
+    "SemanticCacheEntry",
 ]
