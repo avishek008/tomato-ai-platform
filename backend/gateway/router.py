@@ -34,6 +34,7 @@ from backend.gateway.budgets.exceptions import (
 
 from backend.gateway.guardrails.exceptions import RedactionError
 from backend.gateway.guardrails.redactor import redact_request
+from backend.gateway.guardrails.topics import BlockedTopicError, enforce_topics
 
 from backend.gateway.limits.dependencies import (
     enforce_rate_limit,
@@ -87,6 +88,9 @@ router = APIRouter(
                 }
             },
         },
+        403: {
+            "description": "Team disabled or content policy violation"
+        },
         401: {
             "description": "Authentication failed"
         },
@@ -128,7 +132,17 @@ async def chat_completions(
 
     # Both execution paths and all retries use the same sanitized copy.
     try:
+        enforce_topics(request, tenant.blocked_topics)
         request = redact_request(request).request
+    except BlockedTopicError:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Request violates team content policy",
+                "type": "guardrail_error",
+                "code": "blocked_topic",
+            },
+        ) from None
     except RedactionError:
         raise HTTPException(
             status_code=422,
