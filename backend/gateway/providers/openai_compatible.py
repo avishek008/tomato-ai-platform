@@ -34,6 +34,8 @@ class InvalidProviderResponseError(Exception):
 
 class OpenAICompatibleProvider(BaseLLMProvider):
     """Shared adapter for OpenAI-compatible chat APIs."""
+    allow_missing_tool_index: bool = False
+    allow_openrouter_usage_trailer: bool = False
 
     def __init__(
         self,
@@ -239,7 +241,15 @@ class OpenAICompatibleProvider(BaseLLMProvider):
                 )
 
                 async for chunk in (
-                    normalize_provider_stream(lines)
+                    normalize_provider_stream(
+                        lines,
+                        allow_missing_tool_index=(
+                            self.allow_missing_tool_index
+                        ),
+                        allow_openrouter_usage_trailer=(
+                            self.allow_openrouter_usage_trailer
+                        ),
+                    )
                 ):
 
                     yield chunk

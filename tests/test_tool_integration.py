@@ -722,7 +722,7 @@ async def test_gateway_invalid_tool_history(
 
 
 @pytest.mark.anyio
-async def test_streaming_tools_temporarily_rejected(
+async def test_streaming_tools_accepted(
     authenticated_client,
 ):
 
@@ -735,7 +735,17 @@ async def test_streaming_tools_temporarily_rejected(
         json=payload,
     )
 
-    assert response.status_code == 501
+    assert response.status_code == 200
+
+    assert response.headers[
+        "content-type"
+    ].startswith(
+        "text/event-stream"
+    )
+
+    assert response.text.endswith(
+        "data: [DONE]\n\n"
+    )
 
 
 @pytest.mark.anyio

@@ -1,3 +1,5 @@
+import logging
+
 from collections.abc import (
     AsyncIterable,
     AsyncIterator,
@@ -17,8 +19,17 @@ from backend.gateway.streaming.parser import (
 
 from backend.gateway.streaming.schemas import (
     ChatCompletionChunk,
+    StreamToolCallDelta,
 )
 
+from backend.gateway.tools.accumulator import (
+    ToolAssemblyError,
+    ToolCallAccumulator,
+)
+
+logger = logging.getLogger(
+    "tomato.streaming.upstream"
+)
 
 async def bounded_stream_lines(
     chunks: AsyncIterable[bytes],
@@ -125,26 +136,209 @@ def extract_usage(
             strict=True,
         )
 
-    except ValidationError:
+    except ValidationError as exc:
+
+        issues = [
+            {
+                "location": error["loc"],
+                "type": error["type"],
+            }
+            for error in exc.errors(
+                include_input=False,
+                include_context=False,
+                include_url=False,
+            )
+        ]
+
+        logger.warning(
+            "Provider usage validation failed "
+            "issues=%s",
+            issues,
+        )
 
         raise StreamProtocolError(
             "Invalid provider streaming usage"
         ) from None
 
+class ToolIndexNormalizer:
+    """Normalize unambiguous provider tool-call indexes."""
+
+    def __init__(
+        self,
+        *,
+        allow_missing_index: bool = False,
+    ):
+
+        self.allow_missing_index = allow_missing_index
+
+        self.explicit_index_seen = False
+
+        self.implicit_index_used = False
+
+    def normalize(
+        self,
+        delta: dict[str, Any],
+    ) -> dict[str, Any]:
+
+        calls = delta.get("tool_calls")
+
+        if not calls:
+            return delta
+
+        if not isinstance(calls, list):
+
+            raise StreamProtocolError(
+                "Invalid streaming tool calls"
+            )
+
+        if not all(
+            isinstance(call, dict)
+            for call in calls
+        ):
+
+            raise StreamProtocolError(
+                "Invalid streaming tool call"
+            )
+
+        missing_index = any(
+            "index" not in call
+            for call in calls
+        )
+
+        if self.implicit_index_used:
+
+            raise StreamProtocolError(
+                "Additional tool calls after implicit index"
+            )
+
+        # Preserve explicitly indexed calls.
+        if not missing_index:
+
+            self.explicit_index_seen = True
+
+            return delta
+
+        # Strict behaviour for providers that
+        # require explicit streaming indexes.
+        if not self.allow_missing_index:
+
+            raise StreamProtocolError(
+                "Missing streaming tool call index"
+            )
+
+        # Never guess indexes for parallel calls.
+        if len(calls) != 1:
+
+            raise StreamProtocolError(
+                "Ambiguous streaming tool call indexes"
+            )
+
+        if self.explicit_index_seen:
+
+            raise StreamProtocolError(
+                "Cannot mix explicit and implicit tool indexes"
+            )
+
+        call = calls[0]
+
+        # A missing index is accepted only for
+        # one complete, independently valid call.
+        normalized_call = {
+            **call,
+            "index": 0,
+        }
+
+        try:
+
+            tool_delta = StreamToolCallDelta.model_validate(
+                normalized_call,
+                strict=True,
+            )
+
+            accumulator = ToolCallAccumulator()
+
+            accumulator.add(tool_delta)
+
+            accumulator.finalize()
+
+        except (
+            ValidationError,
+            ToolAssemblyError,
+            RecursionError,
+        ):
+
+            raise StreamProtocolError(
+                "Incomplete tool call without index"
+            ) from None
+
+        self.implicit_index_used = True
+
+        return {
+            **delta,
+            "tool_calls": [
+                normalized_call
+            ],
+        }
+
+
+def _is_openrouter_usage_trailer(
+    payload: dict[str, Any],
+    last_chunk: ChatCompletionChunk,
+) -> bool:
+    """Accept only an empty repeat of the completed tool choice."""
+    if (
+        payload.get("id") != last_chunk.id
+        or payload.get("model") != last_chunk.model
+        or last_chunk.choices[0].finish_reason != "tool_calls"
+        or len(payload["choices"]) != 1
+    ):
+        return False
+
+    choice = payload["choices"][0]
+    if not isinstance(choice, dict):
+        return False
+    if (
+        type(choice.get("index")) is not int
+        or choice["index"] != 0
+        or choice.get("finish_reason") != "tool_calls"
+        or choice.get("logprobs") is not None
+        or set(choice) - {"index", "delta", "finish_reason", "native_finish_reason", "logprobs"}
+    ):
+        return False
+
+    delta = choice.get("delta")
+    return (
+        isinstance(delta, dict)
+        and not (set(delta) - {"role", "content"})
+        and delta.get("role") in (None, "assistant")
+        and delta.get("content") in (None, "")
+    )
+
 
 async def normalize_provider_stream(
     lines: AsyncIterable[str],
+    *,
+    allow_missing_tool_index: bool = False,
+    allow_openrouter_usage_trailer: bool = False,
 ) -> AsyncIterator[ChatCompletionChunk]:
+
+    tool_index_normalizer = ToolIndexNormalizer(
+        allow_missing_index=allow_missing_tool_index,
+    )
 
     final_usage = None
 
     last_chunk = None
 
     finish_seen = False
+    trailer_seen = False
 
     async for payload in parse_provider_stream(
         lines
     ):
+
+        if trailer_seen:
+            raise StreamProtocolError("Provider sent data after final usage")
 
         usage = extract_usage(payload)
 
@@ -171,6 +365,15 @@ async def normalize_provider_stream(
             continue
 
         if finish_seen:
+            # extract_usage already validated the snapshot. Emit it once after DONE.
+            if (
+                allow_openrouter_usage_trailer
+                and usage is not None
+                and last_chunk is not None
+                and _is_openrouter_usage_trailer(payload, last_chunk)
+            ):
+                trailer_seen = True
+                continue
 
             raise StreamProtocolError(
                 "Provider sent content after completion"
@@ -204,18 +407,29 @@ async def normalize_provider_stream(
                 "Invalid streaming delta"
             )
 
-        if (
-            delta.get("tool_calls")
-            or delta.get("function_call")
-            or choice.get("finish_reason") == "tool_calls"
-        ):
+        # Legacy function_call streaming is unsupported.
+        if delta.get("function_call") is not None:
 
             raise StreamProtocolError(
-                "Streaming tool calls are not implemented"
+                "Legacy function_call streaming is unsupported"
             )
+
+        # Normalize every valid delta, including
+        # text, role, tool calls and empty deltas.
+        normalized_delta = tool_index_normalizer.normalize(
+            delta
+        )
+
+        normalized_choice = {
+            **choice,
+            "delta": normalized_delta,
+        }
 
         normalized = {
             **payload,
+            "choices": [
+                normalized_choice
+            ],
             "usage": None,
         }
 
@@ -225,7 +439,26 @@ async def normalize_provider_stream(
                 normalized
             )
 
-        except ValidationError:
+
+        except ValidationError as exc:
+
+            issues = [
+                {
+                    "location": error["loc"],
+                    "type": error["type"],
+                }
+                for error in exc.errors(
+                    include_input=False,
+                    include_context=False,
+                    include_url=False,
+                )
+            ]
+
+            logger.warning(
+                "Provider chunk validation failed "
+                "issues=%s",
+                issues,
+            )
 
             raise StreamProtocolError(
                 "Invalid provider streaming chunk"
@@ -242,9 +475,35 @@ async def normalize_provider_stream(
                     "Provider stream identity changed"
                 )
 
-        if chunk.choices[0].finish_reason is not None:
+        current_choice = chunk.choices[0]
+        reason = current_choice.finish_reason
 
+        if reason is not None:
             finish_seen = True
+
+            if allow_missing_tool_index:
+                logger.info(
+                    "Provider finish_reason=%s implicit_index=%s explicit_index=%s",
+                    reason,
+                    tool_index_normalizer.implicit_index_used,
+                    tool_index_normalizer.explicit_index_seen,
+                )
+
+                # The implicit path has already validated exactly one
+                # complete call. The executor still checks tool permissions.
+                if tool_index_normalizer.implicit_index_used:
+                    if reason == "stop":
+                        logger.warning(
+                            "Normalized provider finish_reason=stop to "
+                            "tool_calls for a complete unindexed tool call"
+                        )
+                        current_choice.finish_reason = "tool_calls"
+                    elif reason != "tool_calls":
+                        logger.warning(
+                            "Preserving provider finish_reason=%s "
+                            "after an unindexed tool call",
+                            reason,
+                        )
 
         last_chunk = chunk
 

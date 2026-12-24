@@ -117,19 +117,6 @@ async def chat_completions(
     ] = None,
 ) -> ChatCompletionResponse | GatewayStreamingResponse:
 
-    if (
-        request.stream
-        and request.tools
-        and request.tool_choice != "none"
-    ):
-
-        raise HTTPException(
-            status_code=501,
-            detail=(
-                "Streaming tool calls are not implemented yet"
-            ),
-        )
-
     await enforce_rate_limit(
         tenant=tenant,
         redis=redis,

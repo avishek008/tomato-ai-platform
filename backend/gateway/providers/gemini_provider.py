@@ -14,6 +14,10 @@ from backend.gateway.schemas import (
 class GeminiProvider(OpenAICompatibleProvider):
     """Google Gemini through its OpenAI-compatible API."""
 
+    # Gemini may omit the streaming tool index
+    # when returning a complete function call.
+    allow_missing_tool_index: bool = True
+
     def __init__(
         self,
         *,

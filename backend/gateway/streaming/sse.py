@@ -22,15 +22,17 @@ def encode_sse_chunk(
         mode="json",
     )
 
-    for choice in payload["choices"]:
+    for index, choice in enumerate(chunk.choices):
 
-        choice["delta"] = {
-            key: value
-            for key, value in choice["delta"].items()
-            if value is not None
-        }
+        payload["choices"][index]["delta"] = (
+            choice.delta.model_dump(
+                mode="json",
+                exclude_none=True,
+            )
+        )
 
     if payload["usage"] is None:
+
         payload.pop("usage")
 
     serialized = json.dumps(

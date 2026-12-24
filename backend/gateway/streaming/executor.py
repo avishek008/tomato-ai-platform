@@ -1,3 +1,5 @@
+import logging
+
 import asyncio
 
 from collections.abc import AsyncGenerator
@@ -32,6 +34,19 @@ from backend.gateway.streaming.schemas import (
     ChatCompletionChunk,
 )
 
+from backend.gateway.tools.accumulator import (
+    ToolAssemblyError,
+    ToolCallAccumulator,
+)
+
+from backend.gateway.tools.schemas import (
+    NamedToolChoice,
+)
+
+
+logger = logging.getLogger(
+    "tomato.streaming.executor"
+)
 
 class StreamingExecutionError(Exception):
     """A provider stream failed after generation began."""
@@ -156,6 +171,21 @@ class StreamingExecutor:
             generation = breaker.acquire()
 
             if generation is None:
+
+                logger.warning(
+                    "Streaming provider skipped "
+                    "provider=%s "
+                    "circuit_state=%s "
+                    "request_id=%s",
+                    name,
+                    breaker.state,
+                    getattr(
+                        budget,
+                        "request_id",
+                        None,
+                    ),
+                )
+
                 continue
 
             try:
@@ -215,6 +245,15 @@ class StreamingExecutor:
                     finished = False
 
                     failure = None
+
+                    tool_accumulator = (
+                        ToolCallAccumulator()
+                    )
+
+                    allowed_tools = {
+                        tool.function.name
+                        for tool in (request.tools or [])
+                    }
 
                     try:
 
@@ -282,9 +321,124 @@ class StreamingExecutor:
 
                             for choice in chunk.choices:
 
-                                if choice.finish_reason:
+                                tool_deltas = (
+                                    choice.delta.tool_calls
+                                    or []
+                                )
 
-                                    finished = True
+                                if tool_deltas:
+
+                                    if not allowed_tools:
+
+                                        raise InvalidProviderResponseError(
+                                            "Unexpected provider tool call"
+                                        )
+
+                                    if request.tool_choice == "none":
+
+                                        raise InvalidProviderResponseError(
+                                            "Tool calls are disabled"
+                                        )
+
+                                    for tool_delta in tool_deltas:
+
+                                        try:
+
+                                            tool_accumulator.add(
+                                                tool_delta
+                                            )
+
+                                        except ToolAssemblyError:
+
+                                            raise InvalidProviderResponseError(
+                                                "Invalid tool call fragment"
+                                            ) from None
+
+                                reason = choice.finish_reason
+
+                                if reason is None:
+
+                                    continue
+
+                                if reason == "tool_calls":
+
+                                    try:
+
+                                        calls = (
+                                            tool_accumulator.finalize()
+                                        )
+
+                                    except ToolAssemblyError:
+
+                                        raise InvalidProviderResponseError(
+                                            "Incomplete streaming tool call"
+                                        ) from None
+
+                                    if (
+                                        request.parallel_tool_calls
+                                        is False
+                                        and len(calls) > 1
+                                    ):
+
+                                        raise InvalidProviderResponseError(
+                                            "Parallel tool calls are disabled"
+                                        )
+
+                                    for call in calls:
+
+                                        if (
+                                            call.function.name
+                                            not in allowed_tools
+                                        ):
+
+                                            raise InvalidProviderResponseError(
+                                                "Unknown function requested"
+                                            )
+
+                                        if isinstance(
+                                            request.tool_choice,
+                                            NamedToolChoice,
+                                        ):
+
+                                            selected = (
+                                                request.tool_choice
+                                                .function.name
+                                            )
+
+                                            if (
+                                                call.function.name
+                                                != selected
+                                            ):
+
+                                                raise InvalidProviderResponseError(
+                                                    "Unexpected selected function"
+                                                )
+
+                                elif (
+                                    tool_accumulator.has_calls
+                                    and reason != "length"
+                                ):
+
+                                    raise InvalidProviderResponseError(
+                                        "Unexpected tool finish reason"
+                                    )
+
+                                elif (
+                                    reason == "stop"
+                                    and (
+                                        request.tool_choice == "required"
+                                        or isinstance(
+                                            request.tool_choice,
+                                            NamedToolChoice,
+                                        )
+                                    )
+                                ):
+
+                                    raise InvalidProviderResponseError(
+                                        "Required tool call missing"
+                                    )
+
+                                finished = True
 
                             emitted = True
 
@@ -323,6 +477,74 @@ class StreamingExecutor:
                     ) as exc:
 
                         failure = exc
+
+                        status_code = None
+
+                        reason = type(exc).__name__
+
+                        if isinstance(
+                            exc,
+                            httpx.HTTPStatusError,
+                        ):
+
+                            status_code = (
+                                exc.response.status_code
+                            )
+
+                        elif isinstance(
+                            exc,
+                            InvalidProviderResponseError,
+                        ):
+
+                            # Only expose known internal
+                            # protocol classifications.
+
+                            known_reasons = {
+                                "Invalid provider streaming chunk",
+                                "Invalid provider streaming usage",
+                                "Invalid streaming delta",
+                                "Provider stream identity changed",
+                                "Provider stream has no token usage",
+                                "Provider stream has no finish reason",
+                                "Provider stream ended without [DONE]",
+                                "Provider returned an empty stream",
+                                "Invalid provider streaming JSON",
+                                "Invalid tool call fragment",
+                                "Incomplete streaming tool call",
+                                "Unexpected provider tool call",
+                                "Unknown function requested",
+                                "Unexpected tool finish reason",
+                                "Required tool call missing",
+                                "Expected an SSE provider response",
+                                "Upstream provider reported a streaming error",
+                                "Legacy function_call streaming is unsupported",
+                            }
+
+                            if str(exc) in known_reasons:
+
+                                reason = str(exc)
+
+                        logger.warning(
+                            "Streaming attempt failed "
+                            "provider=%s "
+                            "attempt=%s "
+                            "error_type=%s "
+                            "reason=%s "
+                            "http_status=%s "
+                            "emitted=%s "
+                            "request_id=%s",
+                            name,
+                            attempt + 1,
+                            type(exc).__name__,
+                            reason,
+                            status_code,
+                            emitted,
+                            getattr(
+                                budget,
+                                "request_id",
+                                None,
+                            ),
+                        )
 
                     except Exception:
 

@@ -14,6 +14,8 @@ from backend.gateway.schemas import (
 class OpenRouterProvider(OpenAICompatibleProvider):
     """OpenRouter adapter restricted to free models."""
 
+    allow_openrouter_usage_trailer: bool = True
+
     def __init__(
         self,
         *,

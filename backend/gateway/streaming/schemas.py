@@ -1,8 +1,40 @@
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from backend.gateway.schemas import TokenUsage
+
+
+class StreamFunctionDelta(BaseModel):
+
+    name: str | None = Field(
+        default=None,
+        max_length=64,
+    )
+
+    arguments: str | None = Field(
+        default=None,
+        max_length=65536,
+    )
+
+
+class StreamToolCallDelta(BaseModel):
+
+    index: int = Field(
+        ge=0,
+        le=127,
+    )
+
+    id: str | None = Field(
+        default=None,
+        max_length=512,
+    )
+
+    type: Literal["function"] | None = None
+
+    function: StreamFunctionDelta | None = None
+
+    extra_content: dict[str, Any] | None = None
 
 
 class StreamDelta(BaseModel):
@@ -10,6 +42,13 @@ class StreamDelta(BaseModel):
     role: Literal["assistant"] | None = None
 
     content: str | None = None
+
+    tool_calls: list[StreamToolCallDelta] | None = Field(
+        default=None,
+        max_length=128,
+    )
+
+    extra_content: dict[str, Any] | None = None
 
 
 class StreamChoice(BaseModel):
