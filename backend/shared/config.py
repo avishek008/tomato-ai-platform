@@ -60,6 +60,8 @@ class Settings(BaseSettings):
 
     provider_mode: Literal["mock", "live"] = "mock"
 
+    active_providers: str = "groq,gemini"
+
     provider_connect_timeout: float = Field(
         default=5.0,
         gt=0,
