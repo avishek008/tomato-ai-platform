@@ -108,10 +108,12 @@ async def test_unknown_model_accepted(
     assert response.status_code == 200
 
 
-async def test_streaming_not_implemented(
+async def test_streaming_completion_success(
     authenticated_client,
 ):
+
     payload = create_payload()
+
     payload["stream"] = True
 
     response = await authenticated_client.post(
@@ -119,7 +121,21 @@ async def test_streaming_not_implemented(
         json=payload,
     )
 
-    assert response.status_code == 501
+    assert response.status_code == 200
+
+    assert response.headers[
+        "content-type"
+    ].startswith(
+        "text/event-stream"
+    )
+
+    assert response.text.startswith(
+        "data: "
+    )
+
+    assert response.text.endswith(
+        "data: [DONE]\n\n"
+    )
 
 
 async def test_chat_get_method_rejected(

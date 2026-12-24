@@ -46,6 +46,15 @@ from backend.gateway.schemas import (
     ChatCompletionResponse,
 )
 
+from backend.gateway.streaming.executor import (
+    StreamingExecutor,
+    StreamingExecutionError,
+)
+
+from backend.gateway.streaming.response import (
+    GatewayStreamingResponse,
+)
+
 from backend.shared.config import get_settings
 
 from backend.shared.database import get_db
@@ -62,6 +71,29 @@ router = APIRouter(
 @router.post(
     "/chat/completions",
     response_model=ChatCompletionResponse,
+    responses={
+        200: {
+            "description": (
+                "Chat completion or SSE stream"
+            ),
+            "content": {
+                "text/event-stream": {
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            },
+        },
+        401: {
+            "description": "Authentication failed"
+        },
+        429: {
+            "description": "Rate or budget limit exceeded"
+        },
+        503: {
+            "description": "Provider or accounting unavailable"
+        },
+    },
 )
 async def chat_completions(
     request: ChatCompletionRequest,
@@ -83,14 +115,7 @@ async def chat_completions(
         str | None,
         Header(alias="X-Tomato-Chaos"),
     ] = None,
-) -> ChatCompletionResponse:
-
-    if request.stream:
-
-        raise HTTPException(
-            status_code=501,
-            detail="Streaming is not implemented yet",
-        )
+) -> ChatCompletionResponse | GatewayStreamingResponse:
 
     await enforce_rate_limit(
         tenant=tenant,
@@ -123,7 +148,70 @@ async def chat_completions(
                 len(prefix):
             ].strip()
 
+    request_headers = {
+        "X-Tomato-Request-ID": str(
+            budget.request_id
+        )
+    }
+
     try:
+
+        if request.stream:
+
+            streaming_executor = StreamingExecutor(
+                executor
+            )
+
+            stream = streaming_executor.execute(
+                request=request,
+                policy=tenant.routing_policy,
+                budget=budget,
+                failed_provider=failed_provider,
+            )
+
+            try:
+
+                # Prefetch before sending HTTP 200.
+                first = await anext(stream)
+
+                _, provider_name, fallback_used = first
+
+                # FastAPI's injected Response headers
+                # must be copied into StreamingResponse.
+                stream_headers = {
+                    key: value
+                    for key, value in response.headers.items()
+                    if key.lower().startswith(
+                        "x-ratelimit-"
+                    )
+                }
+
+                stream_headers.update(
+                    request_headers
+                )
+
+                stream_headers[
+                    "X-Tomato-Provider"
+                ] = provider_name
+
+                stream_headers[
+                    "X-Tomato-Fallback"
+                ] = str(fallback_used).lower()
+
+                return GatewayStreamingResponse(
+                    stream=stream,
+                    first=first,
+                    request_id=str(
+                        budget.request_id
+                    ),
+                    headers=stream_headers,
+                )
+
+            except BaseException:
+
+                await stream.aclose()
+
+                raise
 
         completion, provider_name, fallback_used = (
             await executor.execute(
@@ -143,11 +231,7 @@ async def chat_completions(
                 "type": "budget_error",
                 "code": "inr_budget_exceeded",
             },
-            headers={
-                "X-Tomato-Request-ID": str(
-                    budget.request_id
-                ),
-            },
+            headers=request_headers,
         ) from None
 
     except InsufficientTokenBudgetError:
@@ -159,11 +243,7 @@ async def chat_completions(
                 "type": "budget_error",
                 "code": "token_budget_exceeded",
             },
-            headers={
-                "X-Tomato-Request-ID": str(
-                    budget.request_id
-                ),
-            },
+            headers=request_headers,
         ) from None
 
     except (BudgetError, SQLAlchemyError):
@@ -175,23 +255,19 @@ async def chat_completions(
                 "type": "service_error",
                 "code": "budget_service_unavailable",
             },
-            headers={
-                "X-Tomato-Request-ID": str(
-                    budget.request_id
-                ),
-            },
+            headers=request_headers,
         ) from None
 
-    except ProvidersUnavailableError:
+    except (
+        ProvidersUnavailableError,
+        StreamingExecutionError,
+        StopAsyncIteration,
+    ):
 
         raise HTTPException(
             status_code=503,
             detail="All LLM providers are unavailable",
-            headers={
-                "X-Tomato-Request-ID": str(
-                    budget.request_id
-                ),
-            },
+            headers=request_headers,
         ) from None
 
     except httpx.HTTPStatusError as exc:
@@ -201,11 +277,13 @@ async def chat_completions(
             raise HTTPException(
                 status_code=400,
                 detail="The provider rejected the request",
+                headers=request_headers,
             ) from None
 
         raise HTTPException(
             status_code=502,
             detail="Upstream provider request failed",
+            headers=request_headers,
         ) from None
 
     response.headers["X-Tomato-Provider"] = (
@@ -216,8 +294,8 @@ async def chat_completions(
         str(fallback_used).lower()
     )
 
-    response.headers["X-Tomato-Request-ID"] = (
-        str(budget.request_id)
+    response.headers.update(
+        request_headers
     )
 
     return completion
