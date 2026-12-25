@@ -1,3 +1,4 @@
+import BudgetRouting from "./BudgetRouting";
 import TeamManager from "./TeamManager";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
@@ -109,6 +110,7 @@ function Dashboard({
   session: Session;
   exit: (message?: string) => void;
 }) {
+  const [budget, setBudget] = useState<Team | null>(null);
   const [editing, manage] = useState<Team | null | undefined>(undefined);
   const [page, open] = useState<Page>("Overview");
   const [rows, setRows] = useState(session.rows);
@@ -200,6 +202,21 @@ function Dashboard({
             );
             search("");
             more(20);
+            reload((x) => x + 1);
+          }}
+        />
+      )}
+      {budget && (
+        <BudgetRouting
+          team={budget}
+          token={session.token}
+          expire={() => exit("Sign in again.")}
+          close={() => setBudget(null)}
+          save={(updated) => {
+            setRows((prev) =>
+              prev.map((t) => (t.id === updated.id ? updated : t)),
+            );
+            setBudget(updated);
             reload((x) => x + 1);
           }}
         />
@@ -322,6 +339,14 @@ function Dashboard({
                         onClick={() => manage(r)}
                       >
                         Team &amp; keys
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="ml-2"
+                        onClick={() => setBudget(r)}
+                      >
+                        Budget &amp; routing
                       </Button>
                     </td>
                     <td>

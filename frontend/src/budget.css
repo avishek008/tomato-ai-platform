@@ -1,0 +1,77 @@
+.manager.budgets {
+  width: min(660px, 94vw);
+  overflow-wrap: anywhere;
+}
+.budgets fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.budgets .panels {
+  display: flex;
+  gap: 4px;
+  padding-block: 15px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 16px;
+}
+.budgets .balances,
+.budgets .pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.budgets .balances {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.budgets .balances div,
+.budgets .preview {
+  background: #f6f7f9;
+  padding: 12px;
+  border-radius: 10px;
+}
+.budgets .balances strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+}
+.manager.budgets select,
+.manager.budgets textarea {
+  display: block;
+  width: 100%;
+  max-width: none;
+  appearance: auto;
+  background: white;
+  border: 1px solid #d8dade;
+  border-radius: 9px;
+  min-height: 42px;
+  padding: 10px;
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+.budgets .trial {
+  border-top: 1px solid #ddd;
+  padding-top: 18px;
+  margin-top: 20px;
+}
+.budgets .preview {
+  margin-top: 14px;
+  color: #20242b;
+}
+.budgets .preview div {
+  border-top: 1px solid #ddd;
+  padding-top: 10px;
+  margin-top: 10px;
+}
+@media (max-width: 520px) {
+  .budgets .balances {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .budgets .pair {
+    display: block;
+  }
+  .budgets .panels button {
+    padding-inline: 8px;
+  }
+}
