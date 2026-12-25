@@ -17,6 +17,8 @@ from .gateway_trace import GatewayTrace
 
 from .prompt import Prompt, PromptVersion, PromptRelease
 
+from .evaluation import EvaluationJob, EvaluationResult
+
 __all__ = [
     "Base",
     "Team",
@@ -28,4 +30,6 @@ __all__ = [
     "Prompt",
     "PromptVersion",
     "PromptRelease",
+    "EvaluationJob",
+    "EvaluationResult",
 ]
