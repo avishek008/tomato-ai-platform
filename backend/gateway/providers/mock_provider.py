@@ -98,6 +98,22 @@ class MockProvider(BaseLLMProvider):
 
         await asyncio.sleep(0.1)
 
+        from .mock_refund import demo_turn
+        demo = demo_turn(request)
+        if demo is not None:
+            prompt = request.routing_input_tokens()
+            count = len(str(demo).split())
+            if count <= request.max_tokens:
+                return ChatCompletionResponse(
+                    id=f"chatcmpl-{uuid.uuid4().hex}", created=int(time.time()),
+                    model=self.model_name, choices=[ChatChoice(
+                        message=AssistantMessage(**demo),
+                        finish_reason="tool_calls" if "tool_calls" in demo else "stop",
+                    )], usage=TokenUsage(prompt_tokens=prompt, completion_tokens=count,
+                                        total_tokens=prompt+count),
+                )
+
+
         content, finish_reason, usage = (
             self._generate_response(request)
         )
