@@ -1,74 +1,52 @@
 # Tomato AI Platform
 
-An internal AI infrastructure platform designed to provide
-centralized access to multiple Large Language Model providers
-through an OpenAI-compatible gateway.
+A multi-tenant LLM gateway with a separate administration service, a React console and a refund application. Teams use one chat endpoint while the gateway applies team policy, routes requests and records usage. Operators can trace a request, compare prompt versions and roll back a release without redeploying the application.
 
-## Problem Statement
+**Start here** · [Local setup](docs/submission/SETUP.md) · [Architecture](docs/submission/DESIGN.md) · [API examples](docs/submission/API.md) · [Measured results](docs/submission/RESULTS.md) · [Demo](docs/submission/DEMO.md)
 
-Multiple engineering teams independently integrating LLM providers
-can create operational challenges including:
+| Component | Entry point | Responsibility |
+| --- | --- | --- |
+| Gateway | `backend.gateway.main:app` | Chat completions, SSE, tool calls, filtering, routing, reservations and traces |
+| Control plane | `backend.control_plane.main:app` | Teams, API keys, limits, policies, analytics, prompt releases and evaluation jobs |
+| Console | `frontend/` | Admin workflows and a separate API-key-scoped trace explorer |
+| Evaluation worker | `scripts.run_evaluation_worker` | Runs saved cases through the authenticated gateway and compares exact answers |
+| Refund application | `backend.refund_agent.web` | Synthetic order lookup, deterministic refund rules and duplicate prevention |
 
-- Unpredictable AI infrastructure costs
-- Provider outages and service disruptions
-- Sensitive customer information exposure
-- Inconsistent prompt management
-- Limited observability
-- Lack of centralized usage governance
+**Verification on 25 December 2026** — 1,027 Python tests and 49 frontend tests passed. The production frontend build succeeded. All 42 mock benchmark requests matched traces and settled reservations. The four-client run reached 11.02 requests/s with 652.6 ms p95. [Method and limits](docs/submission/RESULTS.md)
 
-## Proposed Solution
+The local demonstration uses mock providers, PostgreSQL with pgvector, Redis and a separate SQLite ledger for synthetic refunds. Live provider inference is optional and may incur charges. The console uses a single local administrator credential. The refund demo never transfers funds.
 
-Tomato AI Platform provides a centralized gateway that manages
-LLM requests, provider selection, reliability, security,
-cost control and observability.
+## What to try first
 
-## Planned Features
+1. Follow [local setup](docs/submission/SETUP.md) to run the gateway, control plane and dashboard. Create a team and issue a key.
+2. Make [one chat request](docs/submission/API.md) and look up its request ID with the same key.
+3. Use the [five-minute demo](docs/submission/DEMO.md) to compare prompt versions and replay a simulated refund.
 
-- OpenAI-compatible Chat Completions API
-- Multi-provider LLM integration
-- Intelligent model routing
-- Automatic provider fallback
-- Circuit breaker and retry mechanisms
-- Semantic caching
-- PII redaction
-- Token and cost budgets
-- API rate limiting
-- Prompt version management
-- Automated LLM evaluations
-- Asynchronous request tracing
-- Administrative dashboard
-- AI-powered refund resolution agent
+## Engineering decisions
 
-## Technology Stack
+- **Usage and cost.** One request can generate multiple attempts. Every provider attempt has its own reservation. Unknown outcomes can stay pending for reconciliation.
+- **Reliability.** Provider selection uses team policy, bounded retries and circuit breakers. The gateway supports streaming and tool calls. Trace writes run asynchronously.
+- **Cache scope.** Reviewed public FAQ answers can be reused within an eligible scope. Similarity alone cannot authorize reuse.
+- **Prompt lifecycle.** Saved versions are immutable. A release pointer controls which version clients use. Evaluation jobs pin specific versions.
+- **Refund safety.** The application validates tool arguments and applies a deterministic order policy. A unique ledger entry prevents a duplicate simulated refund.
 
-### Backend
+See [system architecture](ARCHITECTURE.md) for code locations and failure handling.
 
-- Python 3.12
-- FastAPI
-- SQLAlchemy
-- PostgreSQL
-- Redis
-- pgvector
+## Technology
 
-### Frontend
+The backend uses Python 3.12, FastAPI, SQLAlchemy, PostgreSQL with pgvector, and Redis. The console uses React, TypeScript, Vite, Tailwind CSS and Recharts. The mock setup runs locally. Live verification included Groq and OpenRouter. Provider availability depends on configuration and credentials.
 
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-- shadcn/ui
+## Verification
 
-### LLM Providers
+After provisioning the development databases and the embedding model, run the following from the repository root. The checks create synthetic records and exercise mock inference.
 
-- OpenAI
-- Groq
+```bash
+source .venv/bin/activate
+bash scripts/check_release_local.sh --run-mock
+```
 
-## Development Status
+Check that the printed database revision matches the migration head. The benchmark measures end-to-end HTTP calls on one local host. [Results and limitations](docs/submission/RESULTS.md) explains what the timings include.
 
-Day 1 — Project initialization and development environment setup.
+## AI usage log
 
-## AI Usage Log
-
-- ChatGPT assisted with initial architecture planning,
-  technology selection, environment setup, project structure
-  and documentation.
+ChatGPT assisted with planning, environment setup, architecture, code generation, test design, debugging, the administration UI, refund demonstration, benchmark scripts and documentation. The developer integrated the changes, ran local tests and browser workflows, checked database and gateway behaviour, and committed the work. [Examples and verification](docs/submission/AI_USAGE.md) describe the collaboration and remaining limitations.

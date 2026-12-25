@@ -1,82 +1,36 @@
-# System Architecture
+# Tomato AI system architecture
 
-## Overview
+The gateway handles chat traffic. A separate control plane manages configuration and evaluation jobs. Both depend on PostgreSQL. The trace writer runs inside the gateway process. Evaluation runs in a separate worker process.
 
-Tomato AI Platform follows a modular, service-oriented architecture.
+[Component diagram and request lifecycle](docs/submission/DESIGN.md) · [API guide](docs/submission/API.md) · [Measured results](docs/submission/RESULTS.md)
 
-The platform separates real-time LLM request processing from
-administrative operations and background workloads.
+## Following a request in the code
 
-## High-Level Architecture
+| Question | Start here | What to inspect |
+| --- | --- | --- |
+| Which team owns this request? | [Authentication](backend/gateway/auth.py) and [router](backend/gateway/router.py) | Key validation, tenant scope, limits and guardrails |
+| Which provider is selected? | [Routing engine](backend/gateway/routing/engine.py) and [factory](backend/gateway/providers/factory.py) | Policy ordering and configured runtime adapters |
+| What happens after an upstream failure? | [Executor](backend/gateway/routing/executor.py) and [stream executor](backend/gateway/streaming/executor.py) | Deadlines, circuit breakers and fallback boundaries |
+| What gets billed? | [Request budget](backend/gateway/budgets/execution.py) and [service](backend/gateway/budgets/service.py) | Reservations, settlements, releases and pending reconciliation |
+| When can an answer be reused? | [Cache eligibility](backend/gateway/cache/eligibility.py) and [repository](backend/gateway/cache/repository.py) | Approved answers, scope, intent, expiry and pgvector similarity |
+| How can an operator investigate? | [Middleware](backend/gateway/tracing/middleware.py), [pipeline](backend/gateway/tracing/pipeline.py) and [writer](backend/gateway/tracing/writer.py) | Request lifecycle, bounded queue and database batches |
+| How are releases compared? | [Evaluation worker](backend/evaluations/worker.py) and [runner](backend/evaluations/runner.py) | Job ownership, gateway invocation and exact-match scoring |
+| Who controls the refund amount? | [Agent](backend/refund_agent/agent.py) and [ledger](backend/refund_agent/ledger.py) | Tool validation, order data, eligibility and duplicate prevention |
 
-```mermaid
-flowchart TD
-    A[Product Teams] --> B[LLM Gateway]
-    B --> C[Authentication]
-    C --> D[Guardrails]
-    D --> E[Budget and Rate Limits]
-    E --> F[Semantic Cache]
-    F -->|Cache Miss| G[Model Router]
-    F -->|Cache Hit| H[Response]
-    G --> I[OpenAI]
-    G --> J[Groq]
-    I --> H
-    J --> H
+## Failure example
 
-    B --> K[Redis Queue]
-    K --> L[Trace Worker]
-    L --> M[(PostgreSQL)]
+If an upstream call times out, the provider may have processed it. A new attempt needs a separate reservation. Use the request ID to find all its attempts. An ambiguous first attempt can remain pending even if a later attempt succeeds. The trace captures the request outcome, while the ledger owns financial state.
 
-    N[Admin Dashboard] --> O[Control Plane]
-    O --> M
+## State and recovery
 
-    P[Refund Agent] --> B
-    Q[Evaluation Runner] --> B
-```
+| State | Location | Operational consequence |
+| --- | --- | --- |
+| Teams, key records, policies and releases | PostgreSQL | Both services require the database |
+| Reservations and settled usage | PostgreSQL | Reconcile unresolved attempts before treating funds as available |
+| Rate limits | Redis | Monitor Redis availability separately from the database |
+| Semantic cache | PostgreSQL with pgvector | Bypass cache when the encoder is unavailable |
+| Trace events awaiting persistence | Bounded queue in gateway memory | A crash or saturation can lose telemetry |
+| Persisted traces and evaluation jobs | PostgreSQL | Trace writes may lag HTTP completion. Evaluation progress requires a worker |
+| Synthetic refunds | Local SQLite file | CLI and web app share state for one operating-system user |
 
-## Service Responsibilities
-
-### Gateway — Data Plane
-
-Handles real-time inference requests, authentication,
-routing, caching, guardrails and provider communication.
-
-### Control Plane
-
-Manages teams, API keys, budgets, routing policies,
-prompt versions and administrative operations.
-
-### Trace Worker
-
-Processes request metadata asynchronously and stores
-observability information.
-
-### Evaluation Runner
-
-Executes evaluation datasets against different prompt
-versions and models to compare accuracy, latency and cost.
-
-### Refund Agent
-
-Demonstrates an AI-powered customer support workflow
-using function calling and a mock orders database.
-
-## Infrastructure
-
-| Component | Technology |
-|-----------|------------|
-| Application Framework | FastAPI |
-| Primary Database | PostgreSQL |
-| Vector Storage | pgvector |
-| Cache | Redis |
-| Message Queue | Redis Streams |
-| Frontend | React and shadcn/ui |
-
-## Design Principles
-
-- Provider independence
-- Tenant isolation
-- Fault tolerance
-- Cost transparency
-- Asynchronous observability
-- Security by design
+The console uses different credentials for administration and trace lookup. The refund web process holds a team key on the server and sends inference requests only to the loopback gateway. Its fixed synthetic order catalogue and local ledger are intended for a single-user demonstration.
