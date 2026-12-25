@@ -2,6 +2,7 @@ from typing import Annotated
 
 from backend.gateway.cache.service import lookup, remember
 from backend.gateway.tracing.middleware import bind_trace
+from backend.gateway.published_prompts import PromptRun, resolve_prompt
 
 import httpx
 
@@ -10,6 +11,7 @@ from fastapi import (
     Depends,
     Header,
     HTTPException,
+    Path,
     Request,
     Response,
 )
@@ -128,6 +130,28 @@ async def chat_completions(
     ] = None,
 ) -> ChatCompletionResponse | GatewayStreamingResponse:
 
+    return await _execute_chat(request, http_request, response, tenant, redis, session,
+                               x_tomato_chaos)
+
+
+@router.post("/prompts/{slug}/chat/completions", response_model=ChatCompletionResponse,
+             responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}})
+async def run_prompt(
+    slug: Annotated[str, Path(pattern=r"^[a-z][a-z0-9_-]{0,63}$")],
+    request: PromptRun,
+    http_request: Request,
+    response: Response,
+    tenant: Annotated[TenantContext, Depends(get_current_tenant)],
+    redis: Annotated[Redis, Depends(get_redis)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+    x_tomato_chaos: Annotated[str | None, Header(alias="X-Tomato-Chaos")] = None,
+) -> ChatCompletionResponse | GatewayStreamingResponse:
+    return await _execute_chat(request, http_request, response, tenant, redis, session,
+                               x_tomato_chaos, slug=slug)
+
+
+async def _execute_chat(request, http_request, response, tenant, redis, session,
+                        x_tomato_chaos, *, slug=None):
     budget = RequestBudget(
         session=session,
         tenant=tenant,
@@ -135,7 +159,7 @@ async def chat_completions(
 
     bind_trace(http_request.scope, budget, request.stream)
 
-    if request.response_format is not None:
+    if slug is None and request.response_format is not None:
         try:
             schema = contract(request.response_format)
             if schema is not None and (request.stream or request.has_tool_context()):
@@ -152,6 +176,9 @@ async def chat_completions(
         redis=redis,
         response=response,
     )
+
+    if slug is not None:
+        request, version = await resolve_prompt(session, tenant.team_id, slug, request)
 
     # Both execution paths and all retries use the same sanitized copy.
     try:
@@ -202,6 +229,10 @@ async def chat_completions(
             budget.request_id
         )
     }
+
+    if slug is not None:
+        request_headers["X-Tomato-Prompt-Version"] = str(version)
+        request_headers["X-Tomato-Cache"] = "BYPASS"
 
     try:
 
@@ -262,13 +293,15 @@ async def chat_completions(
 
                 raise
 
-        plan, cached = await lookup(
-            http_request.app.state, settings, session, executor, tenant, request,
-            sanitized.total > 0, failed_provider, request_headers,
-        )
-        if cached is not None:
-            response.headers.update(request_headers)
-            return cached
+        plan = None
+        if slug is None:
+            plan, cached = await lookup(
+                http_request.app.state, settings, session, executor, tenant, request,
+                sanitized.total > 0, failed_provider, request_headers,
+            )
+            if cached is not None:
+                response.headers.update(request_headers)
+                return cached
 
         completion, provider_name, fallback_used = (
             await executor.execute(
