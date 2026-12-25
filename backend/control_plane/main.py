@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.shared.database import get_db
 from backend.shared.models import Team
 from .admin_auth import AdminAccess
+from .analytics import router as analytics_router
 from .policies import router as policy_router
 from .budget_reports import router as budget_router
 from .keys import router as keys_router
@@ -18,6 +19,7 @@ from .admin_schemas import TeamCreate, TeamPage, TeamView
 
 app = FastAPI(title="Tomato control plane", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(AdminAccess)
+app.include_router(analytics_router)
 app.include_router(policy_router)
 app.include_router(budget_router)
 app.include_router(keys_router)
