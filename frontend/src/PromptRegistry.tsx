@@ -1,3 +1,4 @@
+import Evaluations from "./Evaluations"
 import {useEffect, useRef, useState} from "react"
 import {X, Plus} from "lucide-react"
 import {Button} from "./components/ui/button"
@@ -13,6 +14,8 @@ type Props = {team:Team; token:string; close:()=>void; expire:()=>void}
 class Notice extends Error {}
 
 export default function PromptRegistry({team,token,close,expire}:Props) {
+  const [evaluating, evaluate] = useState(false)
+  const [pending, lock] = useState(false)
   const modal = useRef<HTMLDialogElement>(null)
   const [items,list] = useState<Prompt[]>([])
   const [cursor,next] = useState<string|null>(null)
@@ -105,13 +108,13 @@ export default function PromptRegistry({team,token,close,expire}:Props) {
     notify("Active release updated.")
   }
   function dismiss(){
-    if(!busy&&(!editing||window.confirm("Discard unsaved template changes?")))close()
+    if(!busy&&!pending&&(!editing||window.confirm("Discard unsaved template changes?")))close()
   }
   const rollback=version&&current?.active_version&&version.version<current.active_version
   return <dialog ref={modal} className="manager registry" aria-labelledby="reg-title"
     onCancel={e=>{e.preventDefault();dismiss()}}>
     <div className="row"><h2 id="reg-title">Prompt registry</h2>
-      <Button size="icon" variant="ghost" aria-label="Close" disabled={busy} onClick={dismiss}><X size={18}/></Button>
+      <Button size="icon" variant="ghost" aria-label="Close" disabled={busy||pending} onClick={dismiss}><X size={18}/></Button>
     </div>
     <small>{team.name} · {team.id}</small>
     <fieldset disabled={busy}>
@@ -125,10 +128,13 @@ export default function PromptRegistry({team,token,close,expire}:Props) {
           <Button type="submit">Save version</Button>
           <Button type="button" variant="outline" onClick={()=>{edit(false);fail("")}}>Cancel</Button>
         </div>
-      </form>:current&&version?<>
+      </form>:current&&version&&evaluating?
+        <Evaluations team={team} prompt={current} token={token} expire={expire} lock={lock} back={()=>evaluate(false)}/>
+        :current&&version?<>
         <div className="actions">
           <Button variant="outline" size="sm" onClick={()=>run(()=>load())}>All prompts</Button>
           <Button size="sm" onClick={start}><Plus size={15}/>New version</Button>
+          <Button size="sm" variant="outline" onClick={()=>{evaluate(true);notify("");fail("");ask(false)}}>Evaluations</Button>
         </div>
         <h3>{current.slug}</h3>
         <small>Latest v{current.latest_version} · {current.active_version?"Active v"+current.active_version:"Unpublished"}</small>
