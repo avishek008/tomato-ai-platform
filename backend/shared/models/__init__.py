@@ -15,6 +15,8 @@ from .semantic_cache_entry import SemanticCacheEntry
 
 from .gateway_trace import GatewayTrace
 
+from .prompt import Prompt, PromptVersion, PromptRelease
+
 __all__ = [
     "Base",
     "Team",
@@ -23,4 +25,7 @@ __all__ = [
     "BudgetReservation",
     "SemanticCacheEntry",
     "GatewayTrace",
+    "Prompt",
+    "PromptVersion",
+    "PromptRelease",
 ]
