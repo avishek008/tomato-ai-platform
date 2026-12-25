@@ -86,7 +86,11 @@ async def lifespan(app: FastAPI):
             from backend.gateway.cache.service import setup_cache
             await setup_cache(app.state, settings)
 
-            yield
+            from backend.gateway.tracing.writer import tracing_lifespan
+            from backend.shared.database import AsyncSessionLocal
+
+            async with tracing_lifespan(app.state, AsyncSessionLocal):
+                yield
 
     finally:
 
