@@ -28,7 +28,9 @@ class TeamCreate(BaseModel):
     @field_validator("blocked_topics")
     @classmethod
     def unique_topics(cls, topics):
-        if any(not t.isprintable() for t in topics) or len({t.casefold() for t in topics}) != len(topics):
+        from backend.gateway.guardrails.topics import normalize
+        normalized = {normalize(t) for t in topics}
+        if any(not t.isprintable() for t in topics) or "" in normalized or len(normalized) != len(topics):
             raise ValueError("Invalid or duplicate topic")
         return topics
 
