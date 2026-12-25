@@ -11,6 +11,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     cors: false,
-    proxy: { "/api/admin/": "http://127.0.0.1:8001" },
+    proxy: {
+      "/api/admin/": "http://127.0.0.1:8001",
+      "^/v1/traces(?:[/?]|$)": "http://127.0.0.1:8000",
+    },
   },
 });

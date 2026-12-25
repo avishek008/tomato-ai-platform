@@ -1,0 +1,22 @@
+.explorer .access {max-width:500px;margin:6vh auto;padding:26px}
+.explorer .access svg{color:#dc4827}
+.explorer .access button svg{color:inherit}
+.explorer h2{font-size:19px;margin:10px 0}
+.explorer p{color:#646977;line-height:1.55;overflow-wrap:anywhere}
+.explorer p[role=alert]{color:#bb3119;margin:14px auto;text-align:center}
+.explorer label{display:block;font-size:13px;font-weight:550}
+.explorer .access label{margin:20px 0}
+.explorer input,.explorer select{display:block;width:100%;min-width:0;max-width:none;margin-top:6px;height:40px;border:1px solid #dadee4;border-radius:9px;padding:0 10px;appearance:auto;background:white;font-size:14px;font-weight:400;text-transform:none}
+.traceFilters,.findTrace{display:flex;gap:12px;align-items:end;margin-bottom:18px}
+.traceFilters{padding:16px;flex-wrap:wrap}
+.traceFilters label{flex:1 1 115px;text-transform:capitalize}
+.explorer .kpis{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+.explorer .kpi strong{display:block;margin-top:8px;font-size:22px}
+.explorer .findTrace input{margin:0}
+.traceDetail{padding:18px;margin:16px 0}
+.traceDetail button{float:right}
+.traceDetail dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-top:14px}
+.traceDetail dt{color:#626777;font-size:12px}
+.traceDetail dd{font-weight:550}
+.explorer td button{color:#b53318;font-weight:600}
+@media(max-width:550px){nav button svg{display:none}nav button{padding-inline:4px}.explorer .kpis{grid-template-columns:1fr 1fr}.findTrace{display:grid;grid-template-columns:1fr}}

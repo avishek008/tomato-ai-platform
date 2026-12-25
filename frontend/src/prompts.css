@@ -6,7 +6,7 @@
 .registry pre,.registry .release {padding:14px;background:#f6f7fa;border-radius:10px;margin-bottom:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .registry pre {max-height:180px;overflow:auto;font-size:14px}
 .registry textarea,.registry .entry {width:100%;border:1px solid #dedfe4;border-radius:10px;padding:12px;font-weight:400;resize:vertical}
-.registry .entry {display:block;text-align:left;margin-top:12px;cursor:pointer;white-space:normal}
+.registry .entry {display:block;height:auto;min-height:40px;text-align:left;margin-top:12px;cursor:pointer;white-space:normal}
 .registry .entry:hover {background:#fff8f6;border-color:#f2b4a4}
 .registry .entry strong {color:#b63419}
 .registry .release {background:#fff4ed}

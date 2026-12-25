@@ -1,9 +1,11 @@
+import TraceExplorer from "./TraceExplorer";
 import PromptRegistry from "./PromptRegistry";
 import BudgetRouting from "./BudgetRouting";
 import TeamManager from "./TeamManager";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Activity,
   ArrowRight,
   ArrowUpRight,
   ChevronDown,
@@ -37,7 +39,7 @@ const brand = (
   </div>
 );
 type Session = { token: string; rows: Team[] };
-const pages = ["Overview", "Teams", "Providers"] as const;
+const pages = ["Overview", "Teams", "Providers", "Traces"] as const;
 type Page = (typeof pages)[number];
 function App() {
   const [session, set] = useState<Session | null>(null);
@@ -155,7 +157,7 @@ function Dashboard({
   const filtered = rows.filter((r) =>
     (r.name + " " + r.id).toLowerCase().includes(query.toLowerCase().trim()),
   );
-  const icons = [LayoutDashboard, Users, Server];
+  const icons = [LayoutDashboard, Users, Server, Activity];
   return (
     <>
       <header>
@@ -232,6 +234,7 @@ function Dashboard({
         />
       )}
       <main className="shell body">
+        {page === "Traces" ? <TraceExplorer /> : <>
         <section className="headline">
           <div>
             <h1>{page === "Overview" ? "Gateway overview" : page}</h1>
@@ -410,6 +413,7 @@ function Dashboard({
             </p>
           )
         )}
+        </>}
       </main>
     </>
   );
