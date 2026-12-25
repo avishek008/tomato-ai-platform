@@ -1,3 +1,4 @@
+import PromptRegistry from "./PromptRegistry";
 import BudgetRouting from "./BudgetRouting";
 import TeamManager from "./TeamManager";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
@@ -110,6 +111,7 @@ function Dashboard({
   session: Session;
   exit: (message?: string) => void;
 }) {
+  const [registry, setRegistry] = useState<Team | null>(null);
   const [budget, setBudget] = useState<Team | null>(null);
   const [editing, manage] = useState<Team | null | undefined>(undefined);
   const [page, open] = useState<Page>("Overview");
@@ -204,6 +206,14 @@ function Dashboard({
             more(20);
             reload((x) => x + 1);
           }}
+        />
+      )}
+      {registry && (
+        <PromptRegistry
+          team={registry}
+          token={session.token}
+          close={() => setRegistry(null)}
+          expire={() => exit("Sign in again.")}
         />
       )}
       {budget && (
@@ -347,6 +357,9 @@ function Dashboard({
                         onClick={() => setBudget(r)}
                       >
                         Budget &amp; routing
+                      </Button>
+                      <Button size="sm" variant="outline" className="ml-2" onClick={() => setRegistry(r)}>
+                        Prompts
                       </Button>
                     </td>
                     <td>
