@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refunds · Tomato</title>
+<link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script>
+</head>
+<body>
+<header><div><strong><svg width="35" height="35" viewBox="0 0 40 40" aria-hidden="true"><path fill="#f4492f" d="M20 10C-2 2-3 36 20 37S42 2 20 10"/><path fill="#126345" d="M20 10Q16 3 10 4L15 10 9 14 19 12 27 17 25 11 33 9 22 8 25 1 21 1Z"/></svg>Tomato <em>AI</em></strong><span>Help centre</span><b>Local demo</b></div></header>
+<main>
+<h1>Request a refund</h1><p>Choose a sample order to check its eligibility. No real payment will be made.</p>
+<div class="grid">
+<form><h2>Order details</h2>
+<label for="order">Order number</label>
+<select id="order" required disabled><option value="">Loading orders…</option></select>
+<div id="summary" hidden><span id="state"></span><strong id="amount"></strong></div>
+<label for="reason">What happened?</label>
+<select id="reason" required>
+<option value="">Choose a reason</option>
+<option value="damaged">The product arrived damaged</option>
+<option value="wrong_item">I received the wrong item</option>
+<option value="cancelled">My order was cancelled</option>
+<option value="changed_mind">I changed my mind</option>
+</select>
+<button id="submit" disabled>Submit refund request →</button>
+<p id="error" role="alert"></p>
+</form>
+<aside aria-live="polite">
+<div id="guide">
+<svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true"><rect x="0" y="0" width="54" height="54" rx="16" fill="#fff0ea"/><g stroke="#cd4021" stroke-width="2" stroke-linejoin="round" fill="none"><path d="M13 20 27 12 41 20 41 35 27 43 13 35Z M13 20 27 28 41 20 M27 28V43 M20 16 34 24 34 30"/></g></svg>
+<h2>Which orders qualify?</h2>
+<p>Damaged or incorrect items qualify within 7 days of delivery, including day 7.</p>
+<p>For a cancelled order, select “My order was cancelled”. Each order can be refunded once.</p>
+</div>
+<div id="result" hidden>
+<span id="tag"></span><h2 id="title"></h2><p id="description"></p>
+<div id="total">New simulated refund <strong id="new"></strong></div>
+<p id="warning" hidden>Final model confirmation unavailable. The decision above comes from the local policy and ledger.</p>
+<details><summary>Request details</summary><p id="tools"></p><small>Gateway request IDs</small><div id="ids"></div></details>
+<button id="reset" type="button">Check another order</button>
+</div>
+</aside>
+</div>
+</main></body></html>
