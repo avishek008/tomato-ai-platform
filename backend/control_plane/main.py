@@ -13,6 +13,7 @@ from .admin_auth import AdminAccess
 from .analytics import router as analytics_router
 from .prompts import router as prompts_router
 from .prompt_releases import router as releases_router
+from .evaluations import router as evaluations_router
 from .policies import router as policy_router
 from .budget_reports import router as budget_router
 from .keys import router as keys_router
@@ -24,6 +25,7 @@ app.add_middleware(AdminAccess)
 app.include_router(analytics_router)
 app.include_router(prompts_router)
 app.include_router(releases_router)
+app.include_router(evaluations_router)
 app.include_router(policy_router)
 app.include_router(budget_router)
 app.include_router(keys_router)
