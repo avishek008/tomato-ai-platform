@@ -97,7 +97,8 @@ def score(reply: Reply, model: str, expected: str) -> str:
 
 
 async def run(plan: Plan, *, team_id: UUID, prompt_id: UUID, revisions: list[Revision],
-              invoke: Callable[[Invocation], Awaitable[Reply]], timeout: float = 30) -> list[Result]:
+              invoke: Callable[[Invocation], Awaitable[Reply]], timeout: float = 30,
+              before_call: Callable[[], Awaitable[None]] | None = None) -> list[Result]:
     """Preflight every rendering before the first call. The caller owns metering and retries."""
     plan = Plan.model_validate(plan.model_dump())
     selected = {rev.version: rev for rev in revisions}
@@ -117,6 +118,8 @@ async def run(plan: Plan, *, team_id: UUID, prompt_id: UUID, revisions: list[Rev
 
     results = []
     for call, expected in work:
+        if before_call is not None:
+            await before_call()
         start = monotonic()
         request_id = None
         try:

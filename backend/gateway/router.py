@@ -212,6 +212,13 @@ async def _execute_chat(request, http_request, response, tenant, redis, session,
         provider_executor,
     )
 
+    evaluation_mode = http_request.headers.get("X-Tomato-Evaluation")
+    if evaluation_mode is not None:
+        if (evaluation_mode not in ("mock", "live") or evaluation_mode != settings.provider_mode
+                or slug is not None or request.stream
+                or request.model not in {p.model for p in executor.metadata.values()}):
+            raise HTTPException(422, detail={"code": "invalid_evaluation_target"})
+
     failed_provider = None
 
     if settings.eval_enabled and x_tomato_chaos:
@@ -294,7 +301,9 @@ async def _execute_chat(request, http_request, response, tenant, redis, session,
                 raise
 
         plan = None
-        if slug is None:
+        if evaluation_mode is not None:
+            request_headers["X-Tomato-Cache"] = "BYPASS"
+        if slug is None and evaluation_mode is None:
             plan, cached = await lookup(
                 http_request.app.state, settings, session, executor, tenant, request,
                 sanitized.total > 0, failed_provider, request_headers,
