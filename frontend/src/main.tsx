@@ -1,3 +1,4 @@
+import TeamManager from "./TeamManager";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -108,6 +109,7 @@ function Dashboard({
   session: Session;
   exit: (message?: string) => void;
 }) {
+  const [editing, manage] = useState<Team | null | undefined>(undefined);
   const [page, open] = useState<Page>("Overview");
   const [rows, setRows] = useState(session.rows);
   const [team, scope] = useState("");
@@ -184,6 +186,24 @@ function Dashboard({
           </div>
         </div>
       </header>
+      {editing !== undefined && (
+        <TeamManager
+          team={editing}
+          token={session.token}
+          close={() => manage(undefined)}
+          expire={() => exit("Sign in again.")}
+          save={(updated) => {
+            setRows((prev) =>
+              [updated, ...prev.filter((x) => x.id !== updated.id)].sort(
+                (a, b) => a.name.localeCompare(b.name),
+              ),
+            );
+            search("");
+            more(20);
+            reload((x) => x + 1);
+          }}
+        />
+      )}
       <main className="shell body">
         <section className="headline">
           <div>
@@ -198,18 +218,21 @@ function Dashboard({
           </div>
           <div className="filters">
             {page === "Teams" ? (
-              <div className="entry">
-                <Search size={16} />
-                <input
-                  aria-label="Search teams"
-                  placeholder="Search by name or ID"
-                  value={query}
-                  onChange={(e) => {
-                    search(e.target.value);
-                    more(20);
-                  }}
-                />
-              </div>
+              <>
+                <Button onClick={() => manage(null)}>Create team</Button>
+                <div className="entry">
+                  <Search size={16} />
+                  <input
+                    aria-label="Search teams"
+                    placeholder="Search by name or ID"
+                    value={query}
+                    onChange={(e) => {
+                      search(e.target.value);
+                      more(20);
+                    }}
+                  />
+                </div>
+              </>
             ) : (
               <>
                 <div className="select">
@@ -266,6 +289,7 @@ function Dashboard({
                 <tr>
                   {[
                     "Team",
+                    "Manage",
                     "Status",
                     "Routing",
                     "RPM",
@@ -290,6 +314,15 @@ function Dashboard({
                         {r.name} <ArrowUpRight size={14} />
                       </button>
                       <small>{r.id.slice(0, 8)}</small>
+                    </td>
+                    <td>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => manage(r)}
+                      >
+                        Team &amp; keys
+                      </Button>
                     </td>
                     <td>
                       <span className={r.is_active ? "badge" : "badge off"}>

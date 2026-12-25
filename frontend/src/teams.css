@@ -1,0 +1,100 @@
+.manager {
+  width: min(540px, 94vw);
+  max-height: 88dvh;
+  overflow: auto;
+  border: 1px solid #dde0e6;
+  border-radius: 18px;
+  margin: auto;
+  padding: 24px;
+  box-shadow: 0 16px 68px #10182f2e;
+  color: #202229;
+  overflow-wrap: anywhere;
+}
+.manager::backdrop {
+  background: #17192366;
+  backdrop-filter: blur(2px);
+}
+.manager h2 {
+  font-size: 21px;
+}
+.manager .identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+  background: #f6f7fa;
+  border-radius: 10px;
+  margin: 16px 0;
+}
+.manager .identity strong {
+  font-size: 16px;
+}
+.manager .badge {
+  flex: none;
+}
+.manager small {
+  margin-top: 5px;
+}
+.manager .actions,
+.manager h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.manager .actions {
+  margin-top: 15px;
+}
+.manager h3 {
+  font-size: 16px;
+  font-weight: 630;
+}
+.manager .key-title {
+  border-top: 1px solid #e3e5ea;
+  padding: 20px 0 8px;
+  margin-top: 22px;
+}
+.manager .key {
+  border: 1px solid #e3e5ea;
+  border-radius: 12px;
+  padding: 14px;
+  margin-top: 12px;
+}
+.manager label {
+  display: block;
+  font-weight: 550;
+  margin: 16px 0;
+}
+.manager label input {
+  display: block;
+  width: 100%;
+  border: 1px solid #d9dce4;
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 6px;
+  font-weight: 400;
+}
+.manager label input:focus-visible {
+  outline: 2px solid #ff8266;
+}
+.manager .entry {
+  margin-top: 16px;
+}
+.manager [role="status"] {
+  color: #087151;
+}
+.manager p {
+  margin-block: 12px;
+}
+.manager form .actions {
+  justify-content: flex-end;
+}
+@media (max-width: 500px) {
+  .manager {
+    padding: 16px;
+  }
+  .manager .identity small {
+    font-size: 10px;
+  }
+}
