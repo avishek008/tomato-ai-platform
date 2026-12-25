@@ -10,10 +10,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.shared.database import get_db
 from backend.shared.models import Team
 from .admin_auth import AdminAccess
+from .team_updates import router as updates_router
 from .admin_schemas import TeamCreate, TeamPage, TeamView
 
 app = FastAPI(title="Tomato control plane", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(AdminAccess)
+app.include_router(updates_router)
 
 
 @app.exception_handler(RequestValidationError)
