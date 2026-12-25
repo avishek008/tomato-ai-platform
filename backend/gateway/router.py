@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from backend.gateway.cache.service import lookup, remember
+from backend.gateway.tracing.middleware import bind_trace
 
 import httpx
 
@@ -127,6 +128,13 @@ async def chat_completions(
     ] = None,
 ) -> ChatCompletionResponse | GatewayStreamingResponse:
 
+    budget = RequestBudget(
+        session=session,
+        tenant=tenant,
+    )
+
+    bind_trace(http_request.scope, budget, request.stream)
+
     if request.response_format is not None:
         try:
             schema = contract(request.response_format)
@@ -175,11 +183,6 @@ async def chat_completions(
         http_request.app.state,
         "provider_executor",
         provider_executor,
-    )
-
-    budget = RequestBudget(
-        session=session,
-        tenant=tenant,
     )
 
     failed_provider = None

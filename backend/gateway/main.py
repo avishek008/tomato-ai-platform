@@ -7,6 +7,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from backend.gateway.router import router as chat_router
+from backend.gateway.tracing.middleware import TraceMiddleware
 from backend.shared.config import get_settings
 
 from backend.shared.redis_client import (
@@ -105,6 +106,7 @@ app = FastAPI(
 )
 
 
+app.add_middleware(TraceMiddleware)
 app.include_router(chat_router)
 
 

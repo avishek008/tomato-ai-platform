@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator
 import anyio
 
 from fastapi.responses import StreamingResponse
+from backend.gateway.tracing.middleware import stream_failed
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -54,6 +55,7 @@ class GatewayStreamingResponse(StreamingResponse):
         headers: dict[str, str],
     ):
 
+        self._trace_error = False
         self.gateway_stream = stream
 
         self.first = first
@@ -94,6 +96,7 @@ class GatewayStreamingResponse(StreamingResponse):
                 self.request_id,
             )
 
+            self._trace_error = True
             yield encode_sse_error(
                 message="Provider stream interrupted",
                 code="stream_interrupted",
@@ -108,6 +111,7 @@ class GatewayStreamingResponse(StreamingResponse):
                 self.request_id,
             )
 
+            self._trace_error = True
             yield encode_sse_error(
                 message="Budget accounting unavailable",
                 code="budget_service_unavailable",
@@ -123,6 +127,7 @@ class GatewayStreamingResponse(StreamingResponse):
                 type(exc).__name__,
             )
 
+            self._trace_error = True
             yield encode_sse_error(
                 message="Streaming response failed",
                 code="stream_error",
@@ -149,6 +154,9 @@ class GatewayStreamingResponse(StreamingResponse):
             )
 
         finally:
+
+            if self._trace_error:
+                stream_failed(scope)
 
             # Also close the executor if the client
             # disconnects before consuming the first event.
