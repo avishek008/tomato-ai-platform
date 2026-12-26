@@ -16,6 +16,13 @@ A multi-tenant LLM gateway with a separate administration service, a React conso
 
 The local demonstration uses mock providers, PostgreSQL with pgvector, Redis and a separate SQLite ledger for synthetic refunds. Live provider inference is optional and may incur charges. The console uses a single local administrator credential. The refund demo never transfers funds.
 
+## Reviewer access and feature status
+
+- [Try a simulated refund](https://16.179.255.152/refunds/) without signing in. Use synthetic orders only. The refund agent uses a mock gateway and simulated payments.
+- For live API tests use the base URL `https://16.179.255.152`. Discover providers at `GET /api/eval/providers`. Request a test team with `POST /api/eval/team` and body `{}`. Keep the returned key private and use it as a Bearer token for chat. Live calls consume shared quota.
+- The hosted dashboard requires a private administrator token. For full dashboard access, follow [local setup](docs/submission/SETUP.md) and sign in with the administrator token you generate there.
+- On 26 December the local suite passed 1,052 tests including concurrency, cache integration and Hindi digit redaction. Groq and OpenRouter served live requests. The [50-stream benchmark](docs/submission/BENCHMARK.md) missed the latency target. [Live evaluation](docs/submission/LIVE_EVALUATION.md) verified seven of eight target-model responses.
+
 ## What to try first
 
 1. Follow [local setup](docs/submission/SETUP.md) to run the gateway, control plane and dashboard. Create a team and issue a key.

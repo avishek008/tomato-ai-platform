@@ -18,6 +18,7 @@ export type Metrics = {
   spent_inr: string;
   used_tokens: number;
   success_rate: number | null;
+  p50_ms: number | null;
   p95_ms: number | null;
   cache_hit_rate: number | null;
   streams: number;

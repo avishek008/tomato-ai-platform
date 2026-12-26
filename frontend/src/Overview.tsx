@@ -28,6 +28,8 @@ export default function Overview({
   const [metric, choose] = useState("traced_requests");
   const m = data.summary;
   const points = series(data.daily, data.start, days, metric);
+  const latency = (value: number | null) =>
+    value == null ? "—" : value.toLocaleString("en-IN", {maximumFractionDigits: 1}) + " ms";
   const cards = [
     {
       name: "Requests",
@@ -56,6 +58,34 @@ export default function Overview({
       icon: IndianRupee,
       color: "#b86c08",
       hint: "Settled cost in INR",
+    },
+    {
+      name: "P50 latency",
+      val: latency(m.p50_ms),
+      icon: Activity,
+      color: "#2563eb",
+      hint: "Median request duration",
+    },
+    {
+      name: "P95 latency",
+      val: latency(m.p95_ms),
+      icon: Activity,
+      color: "#7853bc",
+      hint: "95th percentile duration",
+    },
+    {
+      name: "Error rate",
+      val: percent(m.traced_requests ? m.errors / m.traced_requests : null),
+      icon: Activity,
+      color: "#bc4735",
+      hint: fmt(m.errors) + " errors across all requests",
+    },
+    {
+      name: "Cache hit rate",
+      val: percent(m.cache_hit_rate),
+      icon: CheckCircle2,
+      color: "#0a8865",
+      hint: "Eligible cache lookups",
     },
   ];
   const states: [string, number, string][] = [
