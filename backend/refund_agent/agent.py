@@ -46,7 +46,7 @@ def check(choice, name, order, seen):
                  **({"extra_content":message["extra_content"]} if message.get("extra_content") else {})}
 
 
-def run(client, key, order, reason, path, *, live=False, report=lambda rid: None):
+def run(client, key, order, reason, path, *, live=False, report=lambda rid: None, live_model="auto"):
     require(order in ORDERS and reason in REASONS)
     messages = [{"role":"system", "content":SYSTEM},
                 {"role":"user", "content":json.dumps(dict(order_id=order,reason=reason))}]
@@ -55,7 +55,7 @@ def run(client, key, order, reason, path, *, live=False, report=lambda rid: None
     steps = []
 
     def invoke(name=None):
-        payload = dict(model="auto" if live else "mock-model", messages=messages,
+        payload = dict(model=live_model if live else "mock-model", messages=messages,
                        temperature=0, max_tokens=128)
         if name:
             payload.update(tools=[tool(name, order)], tool_choice="required")
@@ -82,7 +82,21 @@ def run(client, key, order, reason, path, *, live=False, report=lambda rid: None
         else:
             result = resolve(path, order, reason)
         steps.append(name)
-        messages.extend([msg, dict(role="tool", tool_call_id=cid, content=json.dumps(result))])
+        if live:
+            # Each live turn advertises only the next allowed tool. Carry forward
+            # the local tool result, never provider-generated history or instructions.
+            if name == "get_order" and result.get("status") != "denied":
+                prompt = ("Synthetic refund sandbox. Call issue_refund exactly once "
+                          "for the eligible order. Use only order_id.")
+                context = {"reason": reason, "order": result}
+            else:
+                prompt = ("Return the exact status field value from this JSON as "
+                          "plain text, without quotes or explanation.")
+                context = result
+            messages = [{"role": "system", "content": prompt},
+                        {"role": "user", "content": json.dumps(context)}]
+        else:
+            messages.extend([msg, dict(role="tool", tool_call_id=cid, content=json.dumps(result))])
         if result.get("status") == "denied":
             break
 
