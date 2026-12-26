@@ -285,11 +285,11 @@ def _is_openrouter_usage_trailer(
     payload: dict[str, Any],
     last_chunk: ChatCompletionChunk,
 ) -> bool:
-    """Accept only an empty repeat of the completed tool choice."""
+    """Accept only an empty repeat of the completed choice with validated usage."""
     if (
         payload.get("id") != last_chunk.id
         or payload.get("model") != last_chunk.model
-        or last_chunk.choices[0].finish_reason != "tool_calls"
+        or last_chunk.choices[0].finish_reason not in ("tool_calls", "stop")
         or len(payload["choices"]) != 1
     ):
         return False
@@ -300,7 +300,7 @@ def _is_openrouter_usage_trailer(
     if (
         type(choice.get("index")) is not int
         or choice["index"] != 0
-        or choice.get("finish_reason") != "tool_calls"
+        or choice.get("finish_reason") != last_chunk.choices[0].finish_reason
         or choice.get("logprobs") is not None
         or set(choice) - {"index", "delta", "finish_reason", "native_finish_reason", "logprobs"}
     ):
@@ -309,7 +309,10 @@ def _is_openrouter_usage_trailer(
     delta = choice.get("delta")
     return (
         isinstance(delta, dict)
-        and not (set(delta) - {"role", "content"})
+        and not (set(delta) - {"role", "content", "reasoning", "reasoning_details", "tool_calls"})
+        and delta.get("reasoning") in (None, "")
+        and delta.get("reasoning_details") in (None, [])
+        and delta.get("tool_calls") in (None, [])
         and delta.get("role") in (None, "assistant")
         and delta.get("content") in (None, "")
     )
@@ -332,6 +335,7 @@ async def normalize_provider_stream(
 
     finish_seen = False
     trailer_seen = False
+    saw_tool_delta = False
 
     async for payload in parse_provider_stream(
         lines
@@ -370,6 +374,7 @@ async def normalize_provider_stream(
                 allow_openrouter_usage_trailer
                 and usage is not None
                 and last_chunk is not None
+                and (not saw_tool_delta or last_chunk.choices[0].finish_reason == "tool_calls")
                 and _is_openrouter_usage_trailer(payload, last_chunk)
             ):
                 trailer_seen = True
@@ -419,6 +424,9 @@ async def normalize_provider_stream(
         normalized_delta = tool_index_normalizer.normalize(
             delta
         )
+
+        if normalized_delta.get("tool_calls"):
+            saw_tool_delta = True
 
         normalized_choice = {
             **choice,
