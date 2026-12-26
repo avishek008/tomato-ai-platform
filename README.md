@@ -50,3 +50,17 @@ Check that the printed database revision matches the migration head. The benchma
 ## AI usage log
 
 ChatGPT assisted with planning, environment setup, architecture, code generation, test design, debugging, the administration UI, refund demonstration, benchmark scripts and documentation. The developer integrated the changes, ran local tests and browser workflows, checked database and gateway behaviour, and committed the work. [Examples and verification](docs/submission/AI_USAGE.md) describe the collaboration and remaining limitations.
+
+## Hosted demo and measured results
+
+[Dashboard](https://16.179.255.152/) · [Refund demo](https://16.179.255.152/refunds/) · [Provider discovery](https://16.179.255.152/api/eval/providers)
+
+Verified on 26 December 2026. The dashboard requires an administrator token. The public refund demo uses synthetic orders, mock inference and simulated payments. Try ORD-1001 twice in the same browser to demonstrate replay protection and ORD-1002 for a decline. Use synthetic data only.
+
+The hosted chat gateway uses Groq and OpenRouter. The evaluator can create a disposable team with `POST /api/eval/team`, use its returned `api_key` as a Bearer token, and call `POST /v1/chat/completions`. The gateway routes unknown models, including `auto`, by team policy. Use `GET /api/eval/providers` to discover provider names. A request with `X-Tomato-Chaos: fail-provider=openrouter` streamed through Groq with fallback enabled. External checks also verified topic rejection and matched both JSON and streaming trace IDs. Shared demo limits and upstream quotas apply. Never commit or publish tokens.
+
+**50 concurrent streams** completed on the development laptop. Gateway overhead excluding measured mock-provider time was **1,180.80 ms p50 and 1,883.14 ms p95**. The under-50-ms p95 goal remains unmet. All 52 requests including warmups matched traces and settlements. [Method, limitations and pool experiments](docs/submission/BENCHMARK.md).
+
+**Live evaluation** compared two prompt revisions across two models and two cases. Seven of eight requests returned verified target-model answers. All seven matched. A Groq fallback was excluded from Liquid accuracy. [Latency, cost and outstanding reservation](docs/submission/LIVE_EVALUATION.md).
+
+ChatGPT also assisted with deployment scripts, streaming diagnostics, acceptance checks, benchmark instrumentation and this results summary. The figures come from runs on the development laptop and EC2.
