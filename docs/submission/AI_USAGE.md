@@ -22,3 +22,5 @@ ChatGPT assisted with the [Phase 19 implementation](../../phase19/README.md), te
 ## Workspace and submission audit · 27 December 2026
 
 ChatGPT assisted with the workspace and Playground changes, comparison layout, test scripts and documentation. The developer deployed the console and checked signup, password changes, streaming, fallback, limits, prompt versions, reports and simulated refunds. The MCP verification initially assumed structured output. Parsing the JSON text response located the existing experiment and confirmed both arms. The [audit](AUDIT.md) distinguishes mock and live observations, attributes older results to their original workloads and records the missed latency target.
+
+ChatGPT assisted with the shadow client, tests and reporting scripts. Verification uses simulated failures and a separate live synthetic comparison through the deployed gateway.

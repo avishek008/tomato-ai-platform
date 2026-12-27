@@ -23,7 +23,7 @@ This audit maps the supplied Scale AI Engineer brief to implementation notes, te
 - The gateway accepts Bearer team keys at `POST /v1/chat/completions`. The evaluation interface includes `GET /api/eval/providers`, `POST /api/eval/team`, policy routing for unknown models and the `X-Tomato-Chaos: fail-provider=<name>` header. The read-only deployment check skips provisioning and inference.
 - **G1 · Console.** Signup, password change, re-login, key issuance, editable team policy, prompt versions and experiments were exercised. A new account showed a distinct team with zero usage. Local tests denied cross-account requests before forwarding them upstream.
 - **G2 · Concurrent streams.** 50 of 50 completed. Gateway p95 excluding the mock provider was 1,883.14 ms against a target below 50 ms. **Target missed.** The [benchmark](BENCHMARK.md) records the hardware, concurrency and timing method.
-- **G3 · Shadow traffic.** No paired shadow execution report was verified. Do not count split routing as a shadow run.
+- **G3 · Shadow traffic.** [Paired synthetic comparison](../../shadow29/REPORT.md) using the optional client. Regular traffic remains unchanged.
 - **A/B.** The [public trial](../../phase19/LIVE.md) recorded 316 ms and 817 ms. A distinct workspace trial recorded 306 ms and 897 ms. Each trial had one call per arm. Neither supports a performance ranking.
 - **MCP.** Six operator/public tools and four workspace tools were called through stdio. The workspace key retrieved the stopped trial and both arms. Team reports are read-only. The browser preview uses HTTP.
 - **Hindi PII.** Dedicated coverage remains unverified.
@@ -42,4 +42,4 @@ The authenticated request detail lookup reads the budget ledger using the team, 
 
 The developer recorded 1,052 backend tests passing, then reran all five opt-in cases successfully with the dedicated concurrency database and local MiniLM model. The four concurrency cases cover INR, tokens, idempotent settlement and release. These results predate the trace detail change. Seven OpenRouter attempts across six teams still held 3,828 tokens and ₹0 at the infrastructure review. They require separate reconciliation.
 
-The supplied brief lists the 50-stream latency goal and shadow traffic as optional. [Benchmark results](BENCHMARK.md) document the missed target. No shadow-traffic result is claimed. ChatGPT assisted with this trace enhancement and verification scripts.
+The supplied brief lists the 50-stream latency goal and shadow traffic as optional. [Benchmark results](BENCHMARK.md) document the missed target. See the separate client-side shadow report. ChatGPT assisted with this trace enhancement and verification scripts.

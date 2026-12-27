@@ -97,3 +97,7 @@ For the full mock release check see [setup](docs/submission/SETUP.md) and run `b
 ## AI usage
 
 ChatGPT assisted with design, implementation, testing, troubleshooting and documentation. The developer ran the laptop and hosted checks, reviewed results and integrated the changes. [AI usage log](docs/submission/AI_USAGE.md)
+
+## Sampled shadow traffic
+
+The [opt-in Python client](shadow29/README.md) mirrors successful text requests to a candidate model through the gateway. [Live comparison report](shadow29/REPORT.md)

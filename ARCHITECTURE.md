@@ -66,3 +66,7 @@ The broker runs as a single worker on the configured origin. Its secure, HTTP-on
 The measured [50-stream benchmark](docs/submission/BENCHMARK.md) missed the latency target. Before increasing concurrency, measure queueing, connection acquisition, reservation transactions and scheduling separately. Repeat the same workload after each change. A durable event queue and shared account and experiment storage would address trace loss and multi-host coordination at additional operational cost.
 
 [Core design notes](docs/submission/DESIGN.md) · [API examples](docs/submission/API.md) · [Evidence matrix](docs/submission/AUDIT.md) · [Home](README.md)
+
+## Optional shadow client
+
+A bounded client-side queue sends a sanitized copy to a second gateway team. The caller receives the primary response independently. Candidate workers use separate budgets and skip tools. Both clients share infrastructure. Jobs are volatile. [Implementation and trade-offs](shadow29/README.md)
