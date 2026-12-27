@@ -36,7 +36,12 @@ export function Account({dashboard}:{dashboard:(rows:Team[],leave:()=>void)=>Rea
   <a href="/#admin" onClick={e=>{e.preventDefault();location.hash="admin";location.reload()}}>Admin sign in</a>
   </form></main>
 }
-async function stream(r:Response,append:(s:string)=>void){
+function answerText(content:unknown):string{
+ if(typeof content==="string")return content
+ if(!Array.isArray(content))return ""
+ return content.map(part=>part?.type==="text"&&typeof part.text==="string"?part.text:"").join("")
+}
+async function stream(r:Response,append:(s:string)=>void,metadata:(row:{choices?:{finish_reason?:string}[],usage?:{total_tokens?:number}})=>void){
  if(!r.body)throw Error("No response body")
  const reader=r.body.pipeThrough(new TextDecoderStream()).getReader()
  let rest=""
@@ -51,7 +56,9 @@ async function stream(r:Response,append:(s:string)=>void){
    if(!data)continue
    const event=JSON.parse(data)
    if(event.error)throw Error("Stream interrupted. Check the trace.")
-   append(event.choices?.[0]?.delta?.content||"")
+   metadata(event)
+   const text=answerText(event.choices?.[0]?.delta?.content)
+   if(text)append(text)
   }
   if(done)throw Error("Stream closed before completion.")
  }}finally{await reader.cancel()}
@@ -61,12 +68,15 @@ export function Tools({rows,leave}:{rows:Team[],leave:()=>void}){
  const [model,pick]=useState("auto"),[sse,toggle]=useState(false),[chaos,setFail]=useState(""),[rid,trace]=useState("")
  const [trial,choose]=useState(""),[ids,list]=useState<string[]>([]),[stats,show]=useState(""),[secret,reveal]=useState("")
  const [err,fail]=useState("")
+ const [warning,warn]=useState(""),[info,describe]=useState("")
  async function task(fn:()=>Promise<void>){wait(true);fail("");try{await fn()}catch(e){fail(message(e))}finally{wait(false)}}
  async function trials(){const all=await request("trials");list(all.filter((x:{team:string})=>x.team===team).map((x:{id:string})=>x.id))}
- useEffect(()=>{choose("");show("");reveal("");save("");trace("");write("");note("");void task(trials)},[team])
+ useEffect(()=>{choose("");show("");reveal("");save("");trace("");write("");note("");warn("");describe("");void task(trials)},[team])
  async function chat(form:FormData){
   if(!key.startsWith("tm_"))throw Error("Paste the team key issued under Teams.")
-  write("");note("Sending…");trace("")
+  if(!String(form.get("text")??"").trim())throw Error("Enter a message first.")
+  write("");note("Sending…");trace("");warn("");describe("")
+  try{
   const headers:Record<string,string>={Authorization:"Bearer "+key,"Content-Type":"application/json"}
   if(chaos)headers["X-Tomato-Chaos"]="fail-provider="+chaos
   if(trial)headers["X-Tomato-Cohort"]=String(form.get("cohort"))
@@ -76,8 +86,29 @@ export function Tools({rows,leave}:{rows:Team[],leave:()=>void}){
   if(/^[a-f0-9-]{36}$/i.test(id))trace(id)
   note(["HTTP "+r.status,r.headers.get("X-Tomato-Provider"),trial?"Arm "+r.headers.get("X-Tomato-Arm"):"",r.headers.get("X-Tomato-Fallback")==="true"?"Fallback":""].filter(Boolean).join(" · "))
   if(!r.ok)throw Error(({401:"Check your API key.",403:"Review team access and blocked topics.",429:"Rate or budget limit reached.",503:"Provider unavailable."} as Record<number,string>)[r.status]||"Request failed.")
-  if(!trial&&sse)await stream(r,t=>write(prev=>prev+t))
-  else write((await r.json()).choices[0].message.content)
+  let text="",finish="",tokens:number|undefined
+  function metadata(row:{choices?:{finish_reason?:string}[],usage?:{total_tokens?:number}}){
+   const reason=row?.choices?.[0]?.finish_reason
+   if(reason&&["stop","length","tool_calls","content_filter","function_call"].includes(reason))finish=reason
+   if(typeof row?.usage?.total_tokens==="number")tokens=row.usage.total_tokens
+  }
+  if(!trial&&sse)await stream(r,t=>{text+=t;write(text)},metadata)
+  else{
+   const row=await r.json()
+   if(row?.error)throw Error("The gateway returned an error. Check the trace.")
+   metadata(row)
+   text=answerText(row?.choices?.[0]?.message?.content)
+   write(text)
+  }
+  describe([finish&&"Finish reason: "+finish,tokens!=null?tokens+" total tokens":""].filter(Boolean).join(" · "))
+  if(!text.trim()){
+   write("")
+   warn(finish==="length"?"The token limit was reached before a visible answer arrived. Try a shorter question.":"No visible answer was returned. Check the trace before sending another request.")
+  }else if(finish==="length")warn("The answer reached the token limit and may be incomplete.")
+  }catch(e){
+   note(previous=>previous==="Sending…"?"Request interrupted":previous)
+   warn(e instanceof SyntaxError?"The response could not be read. Check the trace.":message(e))
+  }
  }
  async function report(){const data=await request("trials/"+trial);show(JSON.stringify(data,null,2))}
  return <div className="ws"><h1>Playground</h1>
@@ -91,9 +122,9 @@ export function Tools({rows,leave}:{rows:Team[],leave:()=>void}){
  {trial?<label>Stable cohort ID<input required name="cohort" defaultValue="sample-01" maxLength={96}/></label>:<label>Model<select value={model} onChange={e=>pick(e.target.value)}>{["auto","openai/gpt-oss-20b","liquid/lfm-3-1.7b:free"].map(x=><option key={x}>{x}</option>)}</select></label>}
  <label>Simulate outage<select value={chaos} onChange={e=>setFail(e.target.value)}><option value="">None</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option></select></label>
  {!trial&&<label><input type="checkbox" checked={sse} onChange={e=>toggle(e.target.checked)}/> Stream response</label>}
- <label>Message<textarea name="text" rows={3} required maxLength={4000} defaultValue="Explain a circuit breaker in one sentence."/></label>
+ <label>Message<textarea name="text" rows={3} required maxLength={4000} placeholder="Explain a circuit breaker in one sentence."/></label>
  <button>{busy?"Working…":"Send request →"}</button></form>
- <section className="panel"><h2>Response</h2><p>{status||"Responses will appear here."}</p><pre aria-live="polite">{reply}</pre>
+ <section className="panel"><h2>Response</h2><p>{status||"Responses will appear here."}</p>{info&&<small>{info}</small>}{warning&&<p role="alert">{warning}</p>}<pre aria-live="polite" style={{fontFamily:"inherit",fontSize:16}}>{reply}</pre>
  {rid&&<><strong>Request ID</strong><pre>{rid}</pre><p>Open Traces with the same team key to inspect this request.</p></>}
  </section></div>
  <details><summary>A/B experiments</summary>
