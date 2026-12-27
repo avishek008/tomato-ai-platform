@@ -94,4 +94,33 @@ async def trace_detail(request_id: UUID, params=Depends(authorize), db=Depends(g
                       dict(params, rid=request_id))
     if not rows:
         raise HTTPException(404, "Trace not found")
-    return rows[0]
+    detail = rows[0]
+    # Authenticated detail reads only. Never join by request_id alone.
+    attempts = await read(db, """
+        SELECT attempt_number, provider, model, status, total_tokens, actual_inr
+        FROM budget_reservations
+        WHERE team_id=:team AND api_key_id=:key AND request_id=:rid
+        ORDER BY attempt_number""", dict(params, rid=request_id))
+    return dict(detail, **trace_usage(detail, attempts))
+
+
+def trace_usage(detail, attempts):
+    """Expose recorded attempts only. Preserve exact INR and unknown usage."""
+    from decimal import Decimal
+
+    ordered = sorted(attempts, key=lambda a: a["attempt_number"])
+    route = [dict(attempt=a["attempt_number"], provider=a["provider"],
+                  model=a["model"], status=a["status"]) for a in ordered]
+    settled = [a for a in ordered if a["status"] == "settled"
+               and a["total_tokens"] is not None and a["actual_inr"] is not None]
+    incomplete = (len(ordered) < detail["attempts"] or
+                  len(settled) + sum(a["status"] == "released" for a in ordered) != len(ordered))
+    if not ordered:
+        cached = detail["cache"] == "HIT" and not detail["attempts"]
+        return dict(route=[], accounting="cache" if cached else "unavailable",
+                    settled_tokens=0 if cached else None, settled_inr="0" if cached else None)
+    known = bool(settled) or not incomplete
+    amount = sum((Decimal(str(a["actual_inr"])) for a in settled), Decimal("0"))
+    return dict(route=route, accounting="partial" if incomplete else "complete",
+                settled_tokens=sum(a["total_tokens"] for a in settled) if known else None,
+                settled_inr=format(amount, "f") if known else None)

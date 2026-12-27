@@ -5,6 +5,8 @@ import {filters, pagePath, traceError, tracePath} from "./lib/traces.mjs"
 import "./traces.css"
 
 type Trace = {
+  route?: {attempt:number;provider:string;model:string;status:string}[]
+  settled_tokens?:number|null; settled_inr?:string|null; accounting?:string
   request_id:string; ended_at:string; outcome:string; http_status:number|null
   duration_ms:number; provider:string|null; cache:string|null
   streaming:boolean; fallback:boolean; attempts:number
@@ -130,6 +132,18 @@ export default function TraceExplorer(){
         ["Provider",detail.provider],["Duration",ms(detail.duration_ms)],["Attempts",detail.attempts],["Cache",detail.cache],
         ["Streaming",detail.streaming?"Yes":"No"],["Fallback",detail.fallback?"Yes":"No"]].map(([k,v])=>
         <div key={k}><dt>{k}</dt><dd>{v??"—"}</dd></div>)}</dl>
+      <section style={{borderTop:"1px solid #e5e7eb",marginTop:18,paddingTop:16,overflowWrap:"anywhere"}}>
+        <h3>Provider route</h3>
+        {detail.route?.length ? <ol style={{padding:0,listStyle:"none"}}>{detail.route.map(a=>
+          <li key={a.attempt} style={{padding:"6px 0"}}><strong>{a.attempt} · {a.provider}</strong> · {a.model} · {a.status.replaceAll("_"," ")}</li>
+        )}</ol> : <p>{detail.cache==="HIT"?"Cache hit":"No recorded provider route"}</p>}
+        <dl>
+          <div><dt>Settled tokens</dt><dd>{detail.settled_tokens==null?"—":detail.settled_tokens.toLocaleString("en-IN")}</dd></div>
+          <div><dt>Settled cost</dt><dd>{detail.settled_inr==null?"—":"₹"+detail.settled_inr.replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")}</dd></div>
+        </dl>
+        {detail.accounting==="partial"&&<p role="status">Incomplete accounting. Only settled usage is shown.</p>}
+        {(!detail.accounting||detail.accounting==="unavailable")&&<p>Usage unavailable. A missing record does not imply zero cost.</p>}
+      </section>
     </article>}
     {page&&<div className="card scroll">
       {!page.items.length?<p className="empty">No matching requests for this key and period.</p>:

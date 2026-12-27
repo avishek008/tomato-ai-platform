@@ -2,7 +2,7 @@
 
 27 December 2026 · Application baseline [01329ee](https://github.com/avishek008/tomato-ai-platform/commit/01329ee) · [Tomato checks](https://github.com/avishek008/tomato-ai-platform/actions/runs/52071234142)
 
-This audit maps the available assignment summary to implementation notes, test output and hosted observations. The full original rubric was unavailable for a line-by-line comparison. The commit identifies the console release and repository snapshot. Services were deployed in stages. No single build identifier was verified for every process.
+This audit maps the supplied Scale AI Engineer brief to implementation notes, test output and hosted observations. The commit identifies the console release and repository snapshot. Services were deployed in stages. No single build identifier was verified for every process.
 
 ## Required capabilities
 
@@ -35,3 +35,11 @@ The developer's workspace suite passed 8/8 on the laptop. The experiment suite p
 Before submission, check repository visibility and timing against the original rules, confirm the hosted address and TLS renewal, and verify the final commit's CI status. Keep any unresolved billing attempts open until provider-side evidence supports a disposition. Do not publish credentials, personal data or raw provider logs.
 
 [Project](../../README.md) · [Architecture](../../ARCHITECTURE.md) · [AI usage](AI_USAGE.md)
+
+## Trace detail and release checks
+
+The authenticated request detail lookup reads the budget ledger using the team, issuing key and request ID. It displays the ordered provider and model attempts plus settled tokens and INR. Released attempts do not add charges. Partial totals are flagged, and missing usage is unknown. A cache hit with no attempts has zero provider usage. This read runs only during detail lookup. Historical routing policy names are unavailable.
+
+The developer recorded 1,052 backend tests passing, then reran all five opt-in cases successfully with the dedicated concurrency database and local MiniLM model. The four concurrency cases cover INR, tokens, idempotent settlement and release. These results predate the trace detail change. Seven OpenRouter attempts across six teams still held 3,828 tokens and ₹0 at the infrastructure review. They require separate reconciliation.
+
+The supplied brief lists the 50-stream latency goal and shadow traffic as optional. [Benchmark results](BENCHMARK.md) document the missed target. No shadow-traffic result is claimed. ChatGPT assisted with this trace enhancement and verification scripts.
