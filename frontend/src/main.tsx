@@ -1,3 +1,4 @@
+import {Account, Tools} from "./Workspace";
 import TraceExplorer from "./TraceExplorer";
 import PromptRegistry from "./PromptRegistry";
 import BudgetRouting from "./BudgetRouting";
@@ -45,6 +46,7 @@ function App() {
   const [session, set] = useState<Session | null>(null);
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
+  if(location.hash!=="#admin")return <Account dashboard={(rows,leave)=><Dashboard session={{token:"workspace",rows}} exit={leave}/>}/>
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const input = e.currentTarget.elements.namedItem(
@@ -82,7 +84,7 @@ function App() {
     <main className="login">
       <form onSubmit={login} className="card">
         {brand}
-        <h1>Sign in to the control plane</h1>
+        <a href="/">← User sign in</a><h1>Sign in to the control plane</h1>
         <p>Manage teams and monitor gateway usage.</p>
         <label htmlFor="token">Admin token</label>
         <div className="entry">
@@ -118,7 +120,9 @@ function Dashboard({
   const [editing, manage] = useState<Team | null | undefined>(undefined);
   const [page, open] = useState<Page>("Overview");
   const [rows, setRows] = useState(session.rows);
-  const [team, scope] = useState("");
+  const member=session.token==="workspace";
+  const [team, scope] = useState(member ? session.rows[0]?.id || "" : "");
+  const [tools, toggle]=useState(false);
   const [days, range] = useState(7);
   const [tick, reload] = useState(0);
   const [data, show] = useState<Report | null>(null);
@@ -169,17 +173,18 @@ function Dashboard({
               return (
                 <button
                   key={p}
-                  aria-current={page === p ? "page" : undefined}
-                  onClick={() => open(p)}
+                  aria-current={!tools && page === p ? "page" : undefined}
+                  onClick={() => {toggle(false);open(p)}}
                 >
                   <Icon size={16} />
                   {p}
                 </button>
               );
             })}
+            {member&&<button aria-current={tools?"page":undefined} onClick={()=>toggle(true)}>Playground</button>}
           </nav>
           <div className="account">
-            <span className="local">Local admin</span>
+            <span className="local">{member?"Workspace":"Local admin"}</span>
             <Button
               variant="ghost"
               size="icon"
@@ -234,13 +239,14 @@ function Dashboard({
         />
       )}
       <main className="shell body">
-        {page === "Traces" ? <TraceExplorer /> : <>
+        {member&&<div className="wslinks"><span>Per team · up to ₹5, 20,000 tokens and 30 RPM</span><a href="/refunds/" target="_blank" rel="noreferrer">Refunds ↗</a><a href="/lab/" target="_blank" rel="noreferrer">Public lab ↗</a></div>}
+        {tools ? <Tools rows={rows} leave={exit}/> : page === "Traces" ? <TraceExplorer /> : <>
         <section className="headline">
           <div>
             <h1>{page === "Overview" ? "Gateway overview" : page}</h1>
             <p>
               {page === "Teams"
-                ? fmt(rows.length) + " registered teams"
+                ? member?"Issue a key, set limits or create a prompt. Up to three teams.":fmt(rows.length) + " registered teams"
                 : page === "Overview"
                   ? "Traffic, reliability and settled usage across your gateway."
                   : "Gateway traffic and settled costs by provider."}
@@ -249,7 +255,7 @@ function Dashboard({
           <div className="filters">
             {page === "Teams" ? (
               <>
-                <Button onClick={() => manage(null)}>Create team</Button>
+                <Button disabled={member&&rows.length>=3} onClick={() => manage(null)}>Create team</Button>
                 <div className="entry">
                   <Search size={16} />
                   <input
@@ -272,7 +278,7 @@ function Dashboard({
                     value={team}
                     onChange={(e) => scope(e.target.value)}
                   >
-                    <option value="">All teams</option>
+                    {!member&&<option value="">All teams</option>}
                     {rows.map((r) => (
                       <option value={r.id} key={r.id}>
                         {r.name} · {r.id.slice(0, 6)}

@@ -134,7 +134,7 @@ export default function TeamManager({
     method: string,
     body?: object,
   ): Promise<T> {
-    const res = await fetch("/api/admin/" + path, {
+    const res = await fetch((token==="workspace"?"/workspace/":"/api/admin/") + path, {
       method,
       redirect: "error",
       cache: "no-store",
@@ -406,13 +406,13 @@ export default function TeamManager({
                 max="2147483647"
                 step="1"
                 required
-                defaultValue={local?.rpm ?? 60}
+                defaultValue={local?.rpm ?? (token==="workspace"?15:60)}
               />
             </label>
           )}
           {!local && (
             <p>
-              New teams start with ₹1,000 and 1,000,000 tokens. No key is
+              New teams start with {token==="workspace"?"₹2 and 10,000 tokens":"₹1,000 and 1,000,000 tokens"}. No key is
               created automatically.
             </p>
           )}

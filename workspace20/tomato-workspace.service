@@ -1,0 +1,25 @@
+[Unit]
+Description=Tomato account and workspace broker
+After=tomato-control.service tomato-gateway.service tomato-lab.service
+[Service]
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/tomato-workspace
+LoadCredential=control:/etc/tomato-ai/control.env
+StateDirectory=tomato-workspace
+StateDirectoryMode=0700
+ExecStart=/home/ubuntu/tomato-ai-platform/.venv/bin/python -B -m uvicorn workspace20.app:factory --factory --host 127.0.0.1 --port 8020 --workers 1 --no-access-log --log-level warning
+Restart=always
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ProtectHome=read-only
+InaccessiblePaths=-/home/ubuntu/.ssh -/home/ubuntu/.aws
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

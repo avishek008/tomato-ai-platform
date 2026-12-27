@@ -172,7 +172,7 @@ export default function BudgetRouting({
         return;
       }
       const res = await fetch(
-        "/api/admin/" + base + (dry ? "/policy/preview" : ""),
+        (token==="workspace"?"/workspace/":"/api/admin/") + base + (dry ? "/policy/preview" : ""),
         {
           method: dry ? "POST" : "PATCH",
           headers: {

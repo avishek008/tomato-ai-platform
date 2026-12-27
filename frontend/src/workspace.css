@@ -1,0 +1,29 @@
+.wsentry{width:min(1040px,92%);margin:auto;min-height:100svh;display:grid;grid-template-columns:1.2fr 1fr;gap:8%;align-items:center;padding:40px 0}
+.wsentry .brand{margin-bottom:40px}
+.wsentry h1{font-size:clamp(32px,4vw,54px);letter-spacing:-.055em;line-height:1.12;font-weight:740}
+.wsentry section p{font-size:17px;max-width:430px;margin:20px 0}
+.ws p,.wslinks{color:#606875;line-height:1.65}
+.wslinks{display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin:0 0 18px}
+.wslinks span{margin-right:auto}
+.ws a,.wslinks a{color:#b33116;font-weight:600}
+.ws a:hover,.wslinks a:hover{text-decoration:underline}
+.ws form,.ws .panel,.ws details{background:white;border:1px solid #dfe2e8;border-radius:18px;padding:26px;box-shadow:0 4px 18px #23283905;min-width:0}
+.wsentry form{padding:34px;box-shadow:0 16px 55px #43201a0a}
+.ws h2{font-size:23px;letter-spacing:-.04em;font-weight:700;margin-bottom:6px}
+.ws label{display:block;margin:15px 0;font-weight:600;font-size:13px}
+.ws input:not([type=checkbox]),.ws select,.ws textarea{display:block;margin-top:6px;border-radius:9px;padding:11px;border:1px solid #d6dae2;width:100%;font-size:14px;font-weight:400;background:white}
+.ws input:focus,.ws textarea:focus,.ws select:focus{outline:2px solid #f97b52}
+.ws button{padding:11px 16px;background:#ce3b1c;color:white;border-radius:9px;font-weight:600;margin:6px 0}
+.ws button.alt{background:#f5f6f8;color:#313641}
+.ws button:hover{filter:brightness(.95)}
+.ws button:disabled,.ws fieldset:disabled button{opacity:.6}
+.wsentry form button{width:100%}
+.wsentry form a{display:block;text-align:center;margin-top:14px;font-size:13px}
+.ws [role=alert]{color:#a5290f;background:#fff0eb;padding:10px;border-radius:8px;margin:10px 0}
+.wsgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.ws details{margin:14px 0;padding:18px 22px}
+.ws summary{cursor:pointer;font-weight:650}
+.ws details form{border:none;padding:10px 0}
+.ws pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:430px;overflow:auto;margin:14px 0;line-height:1.7}
+.ws fieldset{min-width:0}
+@media(max-width:820px){.wsentry,.wsgrid{grid-template-columns:1fr;gap:20px}.wsentry .brand{margin-bottom:16px}.bar nav{overflow-x:auto;max-width:100%}.wsentry form{padding:22px}}

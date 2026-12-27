@@ -27,7 +27,7 @@ export default function Evaluations({team,prompt,token,expire,back,lock}:Props){
   const [error,fail]=useState("")
   const [busy,wait]=useState(true)
   const [mode,view]=useState("list")
-  const path="/api/admin/teams/"+team.id
+  const path=(token==="workspace"?"/workspace/teams/":"/api/admin/teams/")+team.id
   const jobs="/evaluations"
   const revisions="/prompts/"+prompt.id+"/versions/"
 
@@ -107,7 +107,7 @@ export default function Evaluations({team,prompt,token,expire,back,lock}:Props){
     {mode==="form"&&<>
       <p>Use synthetic cases. All selected versions must accept the same variables as v{latest}. Separate entries with commas.</p>
       <label>Versions<input value={versions} onChange={e=>setVersions(e.target.value)}/></label>
-      <label>Fixed models<input value={models} onChange={e=>setModels(e.target.value)}/></label>
+      {token==="workspace"&&<p>Mock gateway · 8 calls per job · 512 output tokens maximum · one job at a time</p>}<label>Fixed models<input readOnly={token==="workspace"} value={models} onChange={e=>setModels(e.target.value)}/></label>
       <label>Max output tokens<input inputMode="numeric" value={max} onChange={e=>setMax(e.target.value)}/></label>
       {cases.map((c,i)=><section className="case" key={i}>
         <b>Case {i+1}</b>
@@ -126,7 +126,7 @@ export default function Evaluations({team,prompt,token,expire,back,lock}:Props){
       <h4>{job.status}</h4><small>{job.id}</small>
       <p>v{job.versions.join(", v")} · {job.models.join(", ")} · {job.planned_calls} planned calls</p>
       {["queued","running"].includes(job.status)&&<>
-        <p>Run the team worker and refresh to check progress.</p>
+        <p>{"workspace"===token?"The worker runs automatically. Refresh to check progress.":"Run the team worker and refresh to check progress."}</p>
         <Button variant="outline" onClick={()=>{if(window.confirm("Cancel this evaluation?"))void run(async()=>{
           setJob(await api(jobs+"/"+job.id+"/cancel",{}))
         })}}>Cancel job</Button>

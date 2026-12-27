@@ -38,7 +38,7 @@ export async function get<T>(
   path: string,
   signal?: AbortSignal,
 ): Promise<T> {
-  const res = await fetch("/api/admin/" + path, {
+  const res = await fetch((token==="workspace"?"/workspace/":"/api/admin/") + path, {
     headers: { Authorization: "Bearer " + token },
     cache: "no-store",
     redirect: "error",

@@ -31,7 +31,7 @@ export default function PromptRegistry({team,token,close,expire}:Props) {
   const [busy,wait] = useState(true)
   const [confirm,ask] = useState(false)
   const [notice,notify] = useState("")
-  const base = "/api/admin/teams/"+team.id+"/prompts"
+  const base = (token==="workspace"?"/workspace/teams/":"/api/admin/teams/")+team.id+"/prompts"
 
   async function request(path:string, body?:unknown, method=body?"POST":"GET", signal?:AbortSignal) {
     const timeout=AbortSignal.timeout(15000)
