@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tomato AI · Experiments</title><link rel="stylesheet" href="/lab/style.css"><script defer src="/lab/app.js"></script></head>
+<body><header><div><a href="/"><img src="/tomato.svg" alt="">Tomato <b>AI</b></a>
+<nav><button id="ab" aria-pressed="true">Experiments</button><button id="mcp" aria-pressed="false">MCP tools</button></nav><button id="auth">Admin sign in</button></div></header>
+<main>
+<form hidden id="login"><label>Admin token <input id="token" type="password" autocomplete="off" required></label><button class="primary">Sign in</button></form>
+<p role="status" id="notice"></p>
+<section id="results">
+<div class="row"><div><h1>Model comparison</h1><p id="caption">Read-only · Synthetic requests</p></div><button id="refresh">↻ Refresh</button></div>
+<div id="manage" hidden>
+<div class="row"><select aria-label="Experiment" id="choice"></select><button id="stop">Stop routing</button></div>
+<form id="create"><label>Experiment name<input id="name" maxlength="48" required placeholder="Refund policy"></label>
+<label>Team<select id="team" required></select></label>
+<label>Traffic to B (%)<input id="weight" type="number" min="0" max="100" required value="50"></label><button class="primary">Create experiment</button></form>
+<code id="path"></code></div>
+<div id="arms"></div>
+<p id="note"></p><article><h2>How to read this comparison</h2><p>Each cohort keeps its assigned model. If a fallback answers, its latency and settled spend still count toward the assigned arm. The provider counts show who actually answered.</p>
+<p>Latency includes the gateway and provider. A small smoke test checks routing and accounting. It cannot establish a winning model.</p></article></section>
+<section hidden id="tools"><h1>Tomato MCP</h1><p>Use the read-only stdio companion from your MCP client. Public tools need no login. Private reports require operator access.</p>
+<article><h2>Try a report</h2><p>This preview reads the same HTTPS data as the MCP tools. The command below tests the MCP protocol separately.</p>
+<button id="demo">Compare demo arms</button> <button id="discover">List providers</button><pre id="output"></pre></article>
+<article><h2>Connect a client</h2><p>Install the companion using the project instructions. Configure the client to launch the isolated Python interpreter with the absolute path to mcp_server.py.</p>
+<code>bash phase19/check-mcp.sh</code><p>Operator tools</p><code>top_spend_yesterday · provider_performance · experiments · experiment_report</code></article></section>
+</main></body></html>

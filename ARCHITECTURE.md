@@ -34,3 +34,9 @@ If an upstream call times out, the provider may have processed it. A new attempt
 | Synthetic refunds | Local SQLite file | CLI and web app share state for one operating-system user |
 
 The console uses different credentials for administration and trace lookup. The refund web process holds a team key on the server and sends inference requests only to the loopback gateway. Its fixed synthetic order catalogue and local ledger are intended for a single-user demonstration.
+
+## Experiment routing and reporting
+
+Nginx forwards the optional /lab/ routes to a single process on loopback port 8019. It checks team membership and chooses a model by hashing the trial ID with an opaque cohort ID. The same cohort stays in its assigned arm for that trial. The live gateway on port 8016 handles inference, policies, retries and accounting. The standard chat endpoint remains independent of the experiment service.
+
+SQLite stores assignments, request IDs, serving providers and timings. Reports join PostgreSQL reservations by team and request ID, separating fallback from assignment and unresolved attempts from settled totals. A crash can leave an unfinished event. The public report exposes only selected synthetic aggregates. A [local MCP server](phase19/README.md#mcp-client) reads HTTPS reports and requires an operator token for private data.

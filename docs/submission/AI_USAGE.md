@@ -14,3 +14,7 @@ ChatGPT contributed to the implementation throughout the project. The following 
 ## Limits of the evidence
 
 The measured suite used local mock providers and a provisioned development environment. Selected live provider checks were separate. The scripted refund tool sequence and mock evaluation answers test integration mechanics. They do not demonstrate live decision quality. Fresh-machine setup, sustained multi-team load and production deployment remain separate validation tasks.
+
+## 27 December 2026 · Experiments and MCP
+
+ChatGPT assisted with the [Phase 19 implementation](../../phase19/README.md), tests, deployment scripts, diagnosis of reasoning-token exhaustion and documentation. I ran the checks and verified the hosted comparison and six MCP calls. The two-request sample demonstrates routing only.

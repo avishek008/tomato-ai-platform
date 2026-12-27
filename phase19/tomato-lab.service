@@ -1,0 +1,25 @@
+[Unit]
+Description=Tomato opt-in experiments
+After=network-online.target tomato-control.service tomato-live.service
+
+[Service]
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/tomato-ai-platform
+Environment=PYTHONPATH=/opt/tomato-phase19 PYTHONDONTWRITEBYTECODE=1
+UnsetEnvironment=TOMATO_ADMIN_TOKEN TOMATO_EVAL_TEAM_KEY
+StateDirectory=tomato-lab
+StateDirectoryMode=0700
+ExecStart=/home/ubuntu/tomato-ai-platform/.venv/bin/python -B -m uvicorn experiments.service:factory --factory --host 127.0.0.1 --port 8019 --no-access-log --log-level warning
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+InaccessiblePaths=-/home/ubuntu/.ssh -/home/ubuntu/.aws
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

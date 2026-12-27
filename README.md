@@ -1,5 +1,11 @@
 # Tomato AI Platform
 
+## Reviewer quick start
+
+Open the [A/B experiment and MCP preview](https://16.179.255.152/lab/) or try the [simulated refund app](https://16.179.255.152/refunds/) without signing in. The refund UI uses mock inference. The [admin dashboard](https://16.179.255.152/) requires an operator token.
+
+The experiment shows a stopped two-request trial using real Groq and OpenRouter models. [Read the results](phase19/LIVE.md) or [configure the local MCP server](phase19/README.md#mcp-client). The browser preview reads HTTPS reports. The MCP client communicates over stdio.
+
 A multi-tenant LLM gateway with a separate administration service, a React console and a refund application. Teams use one chat endpoint while the gateway applies team policy, routes requests and records usage. Operators can trace a request, compare prompt versions and roll back a release without redeploying the application.
 
 **Start here** · [Local setup](docs/submission/SETUP.md) · [Architecture](docs/submission/DESIGN.md) · [API examples](docs/submission/API.md) · [Measured results](docs/submission/RESULTS.md) · [Demo](docs/submission/DEMO.md)
