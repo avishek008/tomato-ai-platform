@@ -1,3 +1,4 @@
+import {Answer,Comparison,type Result,type Trial} from "./Comparison"
 import {useEffect,useState,type FormEvent,type ReactNode} from "react"
 import {teams,type Team} from "./lib/api"
 import "./workspace.css"
@@ -66,16 +67,32 @@ async function stream(r:Response,append:(s:string)=>void,metadata:(row:{choices?
 export function Tools({rows,leave}:{rows:Team[],leave:()=>void}){
  const [team,select]=useState(rows[0]?.id||""),[key,save]=useState(""),[reply,write]=useState(""),[status,note]=useState(""),[busy,wait]=useState(false)
  const [model,pick]=useState("auto"),[sse,toggle]=useState(false),[chaos,setFail]=useState(""),[rid,trace]=useState("")
- const [trial,choose]=useState(""),[ids,list]=useState<string[]>([]),[stats,show]=useState(""),[secret,reveal]=useState("")
+ const [trial,choose]=useState(""),[ids,list]=useState<string[]>([]),[stats,show]=useState<Result>(),[names,label]=useState<Record<string,Trial>>({}),[secret,reveal]=useState("")
  const [err,fail]=useState("")
  const [warning,warn]=useState(""),[info,describe]=useState("")
  async function task(fn:()=>Promise<void>){wait(true);fail("");try{await fn()}catch(e){fail(message(e))}finally{wait(false)}}
  async function trials(){const all=await request("trials");list(all.filter((x:{team:string})=>x.team===team).map((x:{id:string})=>x.id))}
- useEffect(()=>{choose("");show("");reveal("");save("");trace("");write("");note("");warn("");describe("");void task(trials)},[team])
+ useEffect(()=>{choose("");show(undefined);list([]);label({});reveal("");save("");trace("");write("");note("");warn("");describe("");void task(trials)},[team])
+ useEffect(()=>{
+  let live=true
+  async function lookup(){
+   for(const id of ids){
+    if(!live)return
+    try{
+     const r:Result=await request("trials/"+id)
+     if(live&&r.trial.team===team&&r.trial.id===id)label(prev=>({...prev,[id]:r.trial}))
+    }catch{ /* Keep the ID selectable if a report is unavailable. */ }
+    await new Promise(resolve=>setTimeout(resolve,300))
+   }
+  }
+  void lookup()
+  return ()=>{live=false}
+ },[ids,team])
+ const [receiving,receive]=useState(false)
  async function chat(form:FormData){
   if(!key.startsWith("tm_"))throw Error("Paste the team key issued under Teams.")
   if(!String(form.get("text")??"").trim())throw Error("Enter a message first.")
-  write("");note("Sending…");trace("");warn("");describe("")
+  receive(true);write("");note("Sending…");trace("");warn("");describe("")
   try{
   const headers:Record<string,string>={Authorization:"Bearer "+key,"Content-Type":"application/json"}
   if(chaos)headers["X-Tomato-Chaos"]="fail-provider="+chaos
@@ -108,31 +125,46 @@ export function Tools({rows,leave}:{rows:Team[],leave:()=>void}){
   }catch(e){
    note(previous=>previous==="Sending…"?"Request interrupted":previous)
    warn(e instanceof SyntaxError?"The response could not be read. Check the trace.":message(e))
-  }
+  }finally{receive(false)}
  }
- async function report(){const data=await request("trials/"+trial);show(JSON.stringify(data,null,2))}
+ async function report(id=trial){
+  const data:Result=await request("trials/"+id)
+  if(data.trial.team!==team||data.trial.id!==id)throw Error("Check the selected experiment.")
+  show(data);label(prev=>({...prev,[id]:data.trial}))
+ }
+ function jump(){
+  const el=document.getElementById("experiments") as HTMLDetailsElement
+  el.open=true;el.scrollIntoView({block:"start"})
+ }
+ const stopped=!!trial&&(stats?.trial.id===trial?!stats.trial.active:names[trial]?.active===0)
+ const badge=!status?"":status==="Sending…"?"Sending":!status.startsWith("HTTP 200")?"Failed":
+  receiving?"Receiving":warning?"Review answer":status.includes("Fallback")?"Fallback":"Success"
+
  return <div className="ws"><h1>Playground</h1>
  <p>Issue a key under Teams → Team &amp; keys, then paste it below. Live calls consume shared quota. Use synthetic data only.</p>
  {err&&<p role="alert">{err}</p>}
  <fieldset disabled={busy}><label>Team for experiments and MCP<select value={team} onChange={e=>select(e.target.value)}>{rows.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
- <div className="wsgrid"><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void task(()=>chat(f))}}>
+ <button type="button" className="alt cmp-jump" onClick={jump}>A/B experiments ↓</button><div className="wsgrid"><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void task(async()=>{await chat(f);if(trial)await report()})}}>
  <h2>Live request</h2>
  <label>Team key · determines billing<input type="password" autoComplete="off" placeholder="tm_…" value={key} onChange={e=>save(e.target.value.trim())} required/></label>
- <label>Experiment<select value={trial} onChange={e=>{choose(e.target.value);show("")}}><option value="">Standard gateway</option>{ids.map(id=><option key={id}>{id}</option>)}</select></label>
+ <label>Experiment<select value={trial} onChange={e=>{const id=e.target.value;choose(id);show(undefined);write("");warn("");note("");trace("");describe("");if(id)void task(()=>report(id))}}><option value="">Standard gateway</option>{ids.map(id=><option key={id} value={id}>{names[id]?names[id].name+" · "+id.slice(0,6)+(names[id].active?"":" · Stopped"):id}</option>)}</select></label>
  {trial?<label>Stable cohort ID<input required name="cohort" defaultValue="sample-01" maxLength={96}/></label>:<label>Model<select value={model} onChange={e=>pick(e.target.value)}>{["auto","openai/gpt-oss-20b","liquid/lfm-3-1.7b:free"].map(x=><option key={x}>{x}</option>)}</select></label>}
  <label>Simulate outage<select value={chaos} onChange={e=>setFail(e.target.value)}><option value="">None</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option></select></label>
  {!trial&&<label><input type="checkbox" checked={sse} onChange={e=>toggle(e.target.checked)}/> Stream response</label>}
  <label>Message<textarea name="text" rows={3} required maxLength={4000} placeholder="Explain a circuit breaker in one sentence."/></label>
- <button>{busy?"Working…":"Send request →"}</button></form>
- <section className="panel"><h2>Response</h2><p>{status||"Responses will appear here."}</p>{info&&<small>{info}</small>}{warning&&<p role="alert">{warning}</p>}<pre aria-live="polite" style={{fontFamily:"inherit",fontSize:16}}>{reply}</pre>
+ <button disabled={stopped}>{stopped?"Experiment stopped":busy?"Working…":"Send request →"}</button></form>
+ <section className="panel"><div className="cmp-head"><h2>Response</h2>{badge&&<span className={badge==="Success"?"ok":badge==="Fallback"?"fallback":badge==="Sending"||badge==="Receiving"?"":"bad"}>{badge}</span>}</div><p>{status||"Responses will appear here."}</p>{info&&<small>{info}</small>}{warning&&<p role="alert">{warning}</p>}<Answer text={reply}/>{trial&&<button className="alt" onClick={jump}>View comparison ↓</button>}
  {rid&&<><strong>Request ID</strong><pre>{rid}</pre><p>Open Traces with the same team key to inspect this request.</p></>}
  </section></div>
- <details><summary>A/B experiments</summary>
- <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void task(async()=>{const t=await request("trials",{team,name:f.get("name"),b_percent:Number(f.get("weight"))});await trials();choose(t.id);show("Created. Send requests above with different cohort IDs.")})}}>
+ <details id="experiments"><summary>A/B experiments</summary>
+ {trial?<><button onClick={()=>task(()=>report())}>Refresh report</button> {!stopped&&<button className="alt" onClick={()=>task(async()=>{if(window.confirm("Stop this experiment? You can still view its report.")){await request("trials/"+trial+"/stop",{});await report()}})}>Stop experiment</button>}
+ {stats&&<Comparison result={stats}/>}</>:<p>Choose an experiment in Live request or create one below.</p>}
+ <details open={!trial}><summary>New experiment</summary>
+ <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void task(async()=>{const t=await request("trials",{team,name:f.get("name"),b_percent:Number(f.get("weight"))});choose(t.id);show(undefined);write("");warn("");note("");trace("");describe("");await trials();await report(t.id)})}}>
  <label>Name<input name="name" required pattern="[a-zA-Z0-9 ._\\-]+" maxLength={48} defaultValue="Model comparison"/></label>
  <label>Traffic to OpenRouter (%)<input type="number" min="0" max="100" name="weight" defaultValue="50" required/></label>
  <button>Create experiment</button></form>
- {trial&&<><button onClick={()=>task(report)}>Refresh report</button> <button className="alt" onClick={()=>task(async()=>{await request("trials/"+trial+"/stop",{});await report()})}>Stop experiment</button></>}<pre>{stats}</pre></details>
+ </details></details>
  <details><summary>Read-only MCP access</summary><p>Generate a 24-hour report key for the selected team. Replaces your previous report key. Save it in your MCP client as TOMATO_WORKSPACE_KEY.</p>
  <button onClick={()=>task(async()=>reveal((await request("report-key",{team})).key))}>Generate report key</button> <button className="alt" onClick={()=>task(async()=>{await request("report-key",{revoke:true});reveal("")})}>Revoke</button>
  {secret&&<input aria-label="Report key" readOnly value={secret} onFocus={e=>e.target.select()}/>}</details>

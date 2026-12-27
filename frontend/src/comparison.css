@@ -1,0 +1,38 @@
+.cmp-title,.cmp-rate,.compare dl div,.cmp-bar,.cmp-head{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.compare{margin:18px 0 0;font-variant-numeric:tabular-nums}
+.cmp-title h3{font-size:20px;font-weight:700;overflow-wrap:anywhere}
+.cmp-title span,.cmp-head span{border-radius:30px;font-size:12px;padding:5px 10px;background:#f0f3f6;font-weight:600}
+.cmp-arm{--ink:#ce4123;min-width:0;border:1px solid #e2e5ea;border-top:4px solid var(--ink);border-radius:15px;padding:20px;margin:14px 0;background:#fff}
+.cmp-arm.armB{--ink:#087f72}
+.cmp-arm h4,.cmp-answer h4{font-weight:700;font-size:17px}
+.cmp-arm p{overflow-wrap:anywhere}
+.cmp-rate{justify-content:flex-start;margin:16px 0;gap:6px}
+.cmp-rate strong{font-size:26px;letter-spacing:-.04em}
+.cmp-rate span{margin-left:auto;color:#535d6b;font-size:13px}
+.cmp-bar{margin:8px 0;font-size:13px}
+.cmp-bar div{flex:1;background:#edf0f3;border-radius:6px;height:8px}
+.cmp-bar i{display:block;background:var(--ink);height:100%;border-radius:6px}
+.cmp-bar b{min-width:76px;text-align:right}
+.compare dl{margin-top:18px}
+.compare dl div{border-top:1px solid #eee;padding:8px 0}
+.compare dt{color:#586272}
+.compare dd{font-weight:600}
+.ws .cmp-issue,.cmp-head .fallback{color:#85460a;background:#fff2d9}
+.cmp-head .ok{background:#e3f7ef;color:#096446}
+.cmp-head .bad{color:#a12817;background:#ffede7}
+.cmp-head{justify-content:flex-start;margin-bottom:8px}
+.cmp-head h2{margin:0 auto 0 0}
+.cmp-answer{font-size:16px;line-height:1.65;margin:20px 0;overflow-wrap:anywhere}
+.ws .cmp-answer p{color:#262d38;white-space:pre-wrap;margin:.6em 0}
+.cmp-answer ul,.cmp-answer ol{padding-left:22px;list-style:disc}
+.cmp-answer ol{list-style:decimal}
+.cmp-answer li{margin:8px 0}
+.cmp-answer li::marker{color:#bd361d}
+.cmp-answer code{background:#eef2f6;border-radius:5px;padding:2px 4px;font-size:14px}
+.ws .cmp-answer pre{padding:14px;border-radius:10px;background:#172331;color:#f5f8fa;white-space:pre;overflow:auto}
+.cmp-answer pre code{background:transparent;padding:0}
+.ws .panel{overflow-wrap:anywhere}
+.ws .cmp-jump{font-size:13px;margin-bottom:10px}
+.ws details{scroll-margin-top:85px}
+@media(max-width:900px){.bar{flex-wrap:wrap;height:auto}.bar nav{order:3;width:100%;height:46px;overflow-x:auto;gap:14px;justify-content:space-between}.bar nav button{flex:none;white-space:nowrap}.wsgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:580px){.bar nav button svg{display:none}.bar nav button{font-size:12px;padding:0}.bar nav{gap:10px}.ws .panel,.ws form,.ws details,.cmp-arm{padding:14px}.ws details form{padding:6px 0}.wslinks{gap:8px 16px}.ws select{min-width:0;max-width:100%}.ws input,.ws textarea,.ws select{font-size:16px}.cmp-rate span{margin-left:0}.ws .panel pre{font-size:12px}}
