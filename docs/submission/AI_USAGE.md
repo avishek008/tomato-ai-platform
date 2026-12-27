@@ -18,3 +18,7 @@ The measured suite used local mock providers and a provisioned development envir
 ## 27 December 2026 · Experiments and MCP
 
 ChatGPT assisted with the [Phase 19 implementation](../../phase19/README.md), tests, deployment scripts, diagnosis of reasoning-token exhaustion and documentation. I ran the checks and verified the hosted comparison and six MCP calls. The two-request sample demonstrates routing only.
+
+## Workspace and submission audit · 27 December 2026
+
+ChatGPT assisted with the workspace and Playground changes, comparison layout, test scripts and documentation. The developer deployed the console and checked signup, password changes, streaming, fallback, limits, prompt versions, reports and simulated refunds. The MCP verification initially assumed structured output. Parsing the JSON text response located the existing experiment and confirmed both arms. The [audit](AUDIT.md) distinguishes mock and live observations, attributes older results to their original workloads and records the missed latency target.

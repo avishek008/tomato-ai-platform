@@ -76,7 +76,7 @@ cd frontend
 npm run dev
 ```
 
-Open [the console](http://127.0.0.1:5173/). Vite proxies admin requests to port 8001 and trace requests to port 8000. Create a test team and issue a key under **Teams → Team & keys**. Save the raw key privately when it is displayed. Admin tokens and team keys have different scopes.
+Open [the console](http://127.0.0.1:5173/#admin). Vite proxies admin requests to port 8001 and trace requests to port 8000. Create a test team and issue a key under **Teams → Team & keys**. Save the raw key privately when it is displayed. Admin tokens and team keys have different scopes.
 
 ### 4. Refund demo
 

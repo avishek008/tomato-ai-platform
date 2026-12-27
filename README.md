@@ -1,79 +1,99 @@
 # Tomato AI Platform
 
-## Reviewer quick start
+Tomato gives each team an OpenAI-compatible chat endpoint with its own keys, routing policy, spending limits and request history. A single request ID connects the answer to its trace and provider attempts. A team can compare prompt revisions offline or split live requests between models.
 
-Open the [A/B experiment and MCP preview](https://16.179.255.152/lab/) or try the [simulated refund app](https://16.179.255.152/refunds/) without signing in. The refund UI uses mock inference. The [admin dashboard](https://16.179.255.152/) requires an operator token.
+[Workspace](https://16.179.255.152/) · [Public comparison](https://16.179.255.152/lab/) · [Refund simulator](https://16.179.255.152/refunds/) · [Architecture](ARCHITECTURE.md) · [Requirements and evidence](docs/submission/AUDIT.md)
 
-The experiment shows a stopped two-request trial using real Groq and OpenRouter models. [Read the results](phase19/LIVE.md) or [configure the local MCP server](phase19/README.md#mcp-client). The browser preview reads HTTPS reports. The MCP client communicates over stdio.
+## Hosted access
 
-A multi-tenant LLM gateway with a separate administration service, a React console and a refund application. Teams use one chat endpoint while the gateway applies team policy, routes requests and records usage. Operators can trace a request, compare prompt versions and roll back a release without redeploying the application.
+Create an account with a name, email and a unique demo password of 12–128 characters. Sign in again with email and password. No operator token or one-time login code is required. Email serves as an identifier. Password recovery by email is unavailable. Use synthetic data. Requests can be retained and live inference consumes quota.
 
-**Start here** · [Local setup](docs/submission/SETUP.md) · [Architecture](docs/submission/DESIGN.md) · [API examples](docs/submission/API.md) · [Measured results](docs/submission/RESULTS.md) · [Demo](docs/submission/DEMO.md)
-
-| Component | Entry point | Responsibility |
+| Surface | What runs | Credential |
 | --- | --- | --- |
-| Gateway | `backend.gateway.main:app` | Chat completions, SSE, tool calls, filtering, routing, reservations and traces |
-| Control plane | `backend.control_plane.main:app` | Teams, API keys, limits, policies, analytics, prompt releases and evaluation jobs |
-| Console | `frontend/` | Admin workflows and a separate API-key-scoped trace explorer |
-| Evaluation worker | `scripts.run_evaluation_worker` | Runs saved cases through the authenticated gateway and compares exact answers |
-| Refund application | `backend.refund_agent.web` | Synthetic order lookup, deterministic refund rules and duplicate prevention |
+| Workspace | Manage teams, keys, limits, routing rules, blocked topics and versioned prompts | Account session |
+| Playground and Traces | Live Groq and OpenRouter requests, streaming, fallback and request lookup | Team API key issued under Teams → Team & keys |
+| Evaluations | Background jobs comparing pinned revisions with stored expected answers | Account session and a mock worker |
+| A/B experiments | Create, query and stop experiments. Split non-streaming traffic by stable cohort | Account session for management and matching team key for inference |
+| Refund simulator | Synthetic orders, tool calls through the mock gateway and duplicate prevention | Public, no payment |
+| Public lab | Aggregate synthetic comparison and public report preview | Public, read-only |
 
-**Verification on 25 December 2026** — 1,027 Python tests and 49 frontend tests passed. The production frontend build succeeded. All 42 mock benchmark requests matched traces and settled reservations. The four-client run reached 11.02 requests/s with 652.6 ms p95. [Method and limits](docs/submission/RESULTS.md)
+A new team starts at 15 requests per minute, 10,000 tokens and ₹2. The workspace permits up to three teams per account, 30 RPM per key, 20,000 tokens and ₹5 per team. Shared registration and provider limits also apply. The **key determines billing**. Save it when issued and revoke it when finished. Signing out leaves team keys valid.
 
-The local demonstration uses mock providers, PostgreSQL with pgvector, Redis and a separate SQLite ledger for synthetic refunds. Live provider inference is optional and may incur charges. The console uses a single local administrator credential. The refund demo never transfers funds.
+## Gateway contract
 
-## Reviewer access and feature status
+Use [provider discovery](https://16.179.255.152/api/eval/providers) for the configured names. The evaluator can provision a disposable team with `POST /api/eval/team` and use its returned `api_key`. This creates persistent records. Regular users can issue a team key in the workspace.
 
-- [Try a simulated refund](https://16.179.255.152/refunds/) without signing in. Use synthetic orders only. The refund agent uses a mock gateway and simulated payments.
-- For live API tests use the base URL `https://16.179.255.152`. Discover providers at `GET /api/eval/providers`. Request a test team with `POST /api/eval/team` and body `{}`. Keep the returned key private and use it as a Bearer token for chat. Live calls consume shared quota.
-- The hosted dashboard requires a private administrator token. For full dashboard access, follow [local setup](docs/submission/SETUP.md) and sign in with the administrator token you generate there.
-- On 26 December the local suite passed 1,052 tests including concurrency, cache integration and Hindi digit redaction. Groq and OpenRouter served live requests. The [50-stream benchmark](docs/submission/BENCHMARK.md) missed the latency target. [Live evaluation](docs/submission/LIVE_EVALUATION.md) verified seven of eight target-model responses.
+The following example sends **one live request** from a Python environment with HTTPX installed. It may incur charges. Paste the team key at the hidden prompt.
 
-## What to try first
+```python
+from getpass import getpass
+import httpx
 
-1. Follow [local setup](docs/submission/SETUP.md) to run the gateway, control plane and dashboard. Create a team and issue a key.
-2. Make [one chat request](docs/submission/API.md) and look up its request ID with the same key.
-3. Use the [five-minute demo](docs/submission/DEMO.md) to compare prompt versions and replay a simulated refund.
-
-## Engineering decisions
-
-- **Usage and cost.** One request can generate multiple attempts. Every provider attempt has its own reservation. Unknown outcomes can stay pending for reconciliation.
-- **Reliability.** Provider selection uses team policy, bounded retries and circuit breakers. The gateway supports streaming and tool calls. Trace writes run asynchronously.
-- **Cache scope.** Reviewed public FAQ answers can be reused within an eligible scope. Similarity alone cannot authorize reuse.
-- **Prompt lifecycle.** Saved versions are immutable. A release pointer controls which version clients use. Evaluation jobs pin specific versions.
-- **Refund safety.** The application validates tool arguments and applies a deterministic order policy. A unique ledger entry prevents a duplicate simulated refund.
-
-See [system architecture](ARCHITECTURE.md) for code locations and failure handling.
-
-## Technology
-
-The backend uses Python 3.12, FastAPI, SQLAlchemy, PostgreSQL with pgvector, and Redis. The console uses React, TypeScript, Vite, Tailwind CSS and Recharts. The mock setup runs locally. Live verification included Groq and OpenRouter. Provider availability depends on configuration and credentials.
-
-## Verification
-
-After provisioning the development databases and the embedding model, run the following from the repository root. The checks create synthetic records and exercise mock inference.
-
-```bash
-source .venv/bin/activate
-bash scripts/check_release_local.sh --run-mock
+response = httpx.post(
+    "https://16.179.255.152/v1/chat/completions",
+    headers={"Authorization": "Bearer " + getpass("Team key ").strip()},
+    json={
+        "model": "auto",
+        "messages": [{"role": "user", "content": "Reply with exactly OK."}],
+        "max_tokens": 512,
+        "stream": False,
+    },
+    timeout=130,
+)
+print(response.status_code, response.headers.get("X-Tomato-Request-ID"))
+response.raise_for_status()
+print(response.json()["choices"][0]["message"]["content"])
 ```
 
-Check that the printed database revision matches the migration head. The benchmark measures end-to-end HTTP calls on one local host. [Results and limitations](docs/submission/RESULTS.md) explains what the timings include.
+Unknown model names including `auto` use team policy. The standard endpoint supports SSE with `stream: true` and tool calls. In evaluation mode, `X-Tomato-Chaos: fail-provider=openrouter` simulates a provider outage for a request. Read the actual provider and fallback headers before attributing a result. A 429 can reflect rate or budget limits. Inspect the trace and budget history before retrying. [Local API examples](docs/submission/API.md)
 
-## AI usage log
+## Run locally without Docker
 
-ChatGPT assisted with planning, environment setup, architecture, code generation, test design, debugging, the administration UI, refund demonstration, benchmark scripts and documentation. The developer integrated the changes, ran local tests and browser workflows, checked database and gateway behaviour, and committed the work. [Examples and verification](docs/submission/AI_USAGE.md) describe the collaboration and remaining limitations.
+Use Python 3.12, Node 20.20.2, npm, PostgreSQL 16 with pgvector and Redis. Start from a fresh checkout.
 
-## Hosted demo and measured results
+```bash
+git clone https://github.com/avishek008/tomato-ai-platform.git
+cd tomato-ai-platform
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt -r backend/requirements-embeddings.txt
+(cd frontend && npm ci)
+test -f .env || cp .env.example .env
+```
 
-[Dashboard](https://16.179.255.152/) · [Refund demo](https://16.179.255.152/refunds/) · [Provider discovery](https://16.179.255.152/api/eval/providers)
+Follow [database and model preparation](docs/submission/SETUP.md) before launching services. Configure separate migration and runtime credentials and use isolated development databases. Start each service in its own terminal from the repository root with the virtual environment activated.
 
-Verified on 26 December 2026. The dashboard requires an administrator token. The public refund demo uses synthetic orders, mock inference and simulated payments. Try ORD-1001 twice in the same browser to demonstrate replay protection and ORD-1002 for a decline. Use synthetic data only.
+| Process | Development command |
+| --- | --- |
+| Gateway | `PROVIDER_MODE=mock EVAL_ENABLED=false HF_HUB_OFFLINE=1 python -m uvicorn backend.gateway.main:app --host 127.0.0.1 --port 8000` |
+| Control plane | Set the private `TOMATO_ADMIN_TOKEN` as described in setup, then run `PROVIDER_MODE=mock EVAL_ENABLED=false python -m uvicorn backend.control_plane.main:app --host 127.0.0.1 --port 8001` |
+| Console | `cd frontend && npm run dev` |
 
-The hosted chat gateway uses Groq and OpenRouter. The evaluator can create a disposable team with `POST /api/eval/team`, use its returned `api_key` as a Bearer token, and call `POST /v1/chat/completions`. The gateway routes unknown models, including `auto`, by team policy. Use `GET /api/eval/providers` to discover provider names. A request with `X-Tomato-Chaos: fail-provider=openrouter` streamed through Groq with fallback enabled. External checks also verified topic rejection and matched both JSON and streaming trace IDs. Shared demo limits and upstream quotas apply. Never commit or publish tokens.
+Check `http://127.0.0.1:8000/ready`. Open the [local admin console](http://127.0.0.1:5173/#admin). The Vite development proxy covers admin and trace routes. Hosted signup and the full Playground require the HTTPS reverse proxy, [workspace broker](workspace20/README.md) and [experiment service](phase19/README.md). Deployment scripts are host-specific. Review origins, paths and secrets before using another host.
 
-**50 concurrent streams** completed on the development laptop. Gateway overhead excluding measured mock-provider time was **1,180.80 ms p50 and 1,883.14 ms p95**. The under-50-ms p95 goal remains unmet. All 52 requests including warmups matched traces and settlements. [Method, limitations and pool experiments](docs/submission/BENCHMARK.md).
+## Tests and reports
 
-**Live evaluation** compared two prompt revisions across two models and two cases. Seven of eight requests returned verified target-model answers. All seven matched. A Groq fallback was excluded from Liquid accuracy. [Latency, cost and outstanding reservation](docs/submission/LIVE_EVALUATION.md).
+```bash
+python -B -m unittest -v workspace20.tests
+(cd phase19 && python -B -m experiments.tests)
+(cd frontend && npm test && npm run build)
+bash phase19/check-mcp.sh
+```
 
-ChatGPT also assisted with deployment scripts, streaming diagnostics, acceptance checks, benchmark instrumentation and this results summary. The figures come from runs on the development laptop and EC2.
+The MCP check prepares a separate SDK environment and uses fixtures. For team reports, launch `workspace20/reports.py` over stdio in that environment. Supply `TOMATO_WORKSPACE_KEY` via the client's secret store. Generate the 24-hour report key in Playground. The four tools are `team_usage`, `provider_performance`, `experiments` and `experiment_report`. Only one report key is active per account. Changing the password or replacing or revoking the key invalidates it. The [operator companion](phase19/README.md) has six tools with separate access rules.
+
+For the full mock release check see [setup](docs/submission/SETUP.md) and run `bash scripts/check_release_local.sh --run-mock` only against prepared development databases. It creates test data.
+
+## Measurements and open limits
+
+| Experiment | Observed result | Interpretation |
+| --- | --- | --- |
+| [50 simultaneous streams](docs/submission/BENCHMARK.md) | 50/50 completed. Gateway overhead excluding mock provider time was 1,180.80 ms p50 and **1,883.14 ms p95** | The under-50-ms p95 goal was missed on one laptop worker. This was a single-team test. |
+| [Dedicated live evaluation](docs/submission/LIVE_EVALUATION.md) | 7/8 calls reached the intended model and all seven matched. One fallback was excluded. | Two revisions, two models, two cases. The normal workspace worker uses mock inference. |
+| Workspace experiment | Groq 306 ms and 116 tokens. OpenRouter 897 ms and 86 tokens. Both on target. | One request per arm verifies routing only. The public lab uses a separate trial. |
+
+[Earlier mock measurements](docs/submission/RESULTS.md) use a different workload. Pending reservations require reconciliation. The single-host deployment has no demonstrated high availability or 40-team capacity guarantee.
+
+## AI usage
+
+ChatGPT assisted with design, implementation, testing, troubleshooting and documentation. The developer ran the laptop and hosted checks, reviewed results and integrated the changes. [AI usage log](docs/submission/AI_USAGE.md)

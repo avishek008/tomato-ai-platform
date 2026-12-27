@@ -1,42 +1,68 @@
-# Tomato AI system architecture
+# Tomato AI architecture
 
-The gateway handles chat traffic. A separate control plane manages configuration and evaluation jobs. Both depend on PostgreSQL. The trace writer runs inside the gateway process. Evaluation runs in a separate worker process.
+A request has two separate identities. The account session determines which teams a person can manage. The API key determines whose budget a chat consumes. Selecting a team in the browser cannot authorize an inference request.
 
-[Component diagram and request lifecycle](docs/submission/DESIGN.md) · [API guide](docs/submission/API.md) · [Measured results](docs/submission/RESULTS.md)
+## Service boundaries
 
-## Following a request in the code
+```mermaid
+flowchart TD
+  UI[React workspace] -->|Session cookie| W[Workspace broker]
+  W -->|Allowlisted operations| CP[Control plane]
+  W -->|Owned trials| L[Experiment service]
+  UI -->|Team key and cohort| L
+  UI -->|Team key| G[Gateway]
+  L -->|Assigned model and team key| G
+  CP --> DB[(PostgreSQL and pgvector)]
+  E[Evaluation worker] -->|Claim job| DB
+  E -->|Team key| G
+  R[Refund agent] -->|Server-held team key| G
+  G -->|RPM| K[(Redis)]
+  G -->|Policy, cache and ledger| DB
+  G -->|Adapter| P[Groq, OpenRouter or mock]
+  G --> Q[Bounded trace queue]
+  Q --> T[Batch writer]
+  T --> DB
+```
 
-| Question | Start here | What to inspect |
+Nginx serves the built console at the HTTPS origin. It routes /workspace/ to the broker, /lab/ to the experiment service and standard chat and trace requests to the gateway. Administrative operations use separate operator credentials. The gateway reads control state from PostgreSQL on the request path. A control-plane HTTP round trip for each chat would add latency and a failure dependency.
+
+## One chat, multiple attempts
+
+1. **Identify the caller.** Authenticate the bearer key, establish the team and check the Redis request limit. Resolve any selected prompt release in that team's scope.
+2. **Apply policy.** Enforce blocked topics and sanitize supported text and tool data. Pattern matching can miss sensitive inputs. Use synthetic examples.
+3. **Decide whether reuse is allowed.** Only eligible requests can use reviewed answers with matching scope, intent, generation context and expiry. pgvector similarity ranks candidates. A local cancellation question scored 0.867170 against an FAQ, higher than a valid paraphrase at 0.833292. A similarity threshold alone would have admitted the wrong intent.
+4. **Select the provider.** Resolve explicit models or apply cheapest, fastest or best-quality routing. Respect circuit state and retry limits. Skip unavailable providers. Once client-visible streaming begins, restarting on another provider risks duplicating output.
+5. **Account per attempt.** Reserve prompt and output capacity before dispatch. Settle reported usage on completion. Release a hold for a known rejection. Keep ambiguous outcomes pending for reconciliation. Each retry or fallback needs its own reservation.
+6. **Return and record.** Correlate the response, trace and reservations with the request ID. An in-memory queue lets the gateway return without waiting for a trace batch to commit. A saturated queue or crash can lose telemetry. Use the reservation ledger to investigate spend even when a trace is missing.
+
+A successful fallback can leave an earlier attempt unresolved. For example, an OpenRouter response exhausted the output allowance on reasoning tokens and contained no visible answer. The gateway rejected the response. A later Groq answer could satisfy the caller while the original usage still needed review. The Playground displays finish reason, token count and empty or truncated answer warnings. Increasing the output allowance improved the synthetic check but cannot guarantee a visible answer.
+
+## State and ownership
+
+| Record | Store and relationship | Consequence |
 | --- | --- | --- |
-| Which team owns this request? | [Authentication](backend/gateway/auth.py) and [router](backend/gateway/router.py) | Key validation, tenant scope, limits and guardrails |
-| Which provider is selected? | [Routing engine](backend/gateway/routing/engine.py) and [factory](backend/gateway/providers/factory.py) | Policy ordering and configured runtime adapters |
-| What happens after an upstream failure? | [Executor](backend/gateway/routing/executor.py) and [stream executor](backend/gateway/streaming/executor.py) | Deadlines, circuit breakers and fallback boundaries |
-| What gets billed? | [Request budget](backend/gateway/budgets/execution.py) and [service](backend/gateway/budgets/service.py) | Reservations, settlements, releases and pending reconciliation |
-| When can an answer be reused? | [Cache eligibility](backend/gateway/cache/eligibility.py) and [repository](backend/gateway/cache/repository.py) | Approved answers, scope, intent, expiry and pgvector similarity |
-| How can an operator investigate? | [Middleware](backend/gateway/tracing/middleware.py), [pipeline](backend/gateway/tracing/pipeline.py) and [writer](backend/gateway/tracing/writer.py) | Request lifecycle, bounded queue and database batches |
-| How are releases compared? | [Evaluation worker](backend/evaluations/worker.py) and [runner](backend/evaluations/runner.py) | Job ownership, gateway invocation and exact-match scoring |
-| Who controls the refund amount? | [Agent](backend/refund_agent/agent.py) and [ledger](backend/refund_agent/ledger.py) | Tool validation, order data, eligibility and duplicate prevention |
+| Account, session, report key | Workspace SQLite. One owner maps to team IDs, and each report key selects one owned team. | Salted scrypt password hashes and hashed opaque credentials. A password change invalidates old sessions and report keys. |
+| Team and keys | PostgreSQL. One team owns many keys, policies, budgets and prompts. | The broker checks ownership before forwarding an operation. Revocation or suspension controls live key access. |
+| Prompt and job | PostgreSQL. A prompt has immutable revisions and an active pointer. Jobs pin versions, models and cases. | Activation checks the expected release. Rollback selects an earlier revision without a restart. |
+| Usage | PostgreSQL. Request ID plus attempt number identifies an attempt. | A fallback can incur additional cost. Unsettled usage can reduce available budget. |
+| Trace | In-memory queue then PostgreSQL | Persistence can lag the response. Query with the issuing team key. |
+| Experiment | Lab SQLite stores trial configuration and request outcomes. Workspace SQLite links accounts to trials. | Correlate provider outcomes with the team ledger. Back up both databases alongside PostgreSQL. |
+| Synthetic refund | Local SQLite, unique order entry | Replaying an eligible order returns the existing result with zero additional refund. |
 
-## Failure example
+## Evaluation and live traffic
 
-If an upstream call times out, the provider may have processed it. A new attempt needs a separate reservation. Use the request ID to find all its attempts. An ambiguous first attempt can remain pending even if a later attempt succeeds. The trace captures the request outcome, while the ledger owns financial state.
+**Evaluation** compares rendered cases against trimmed expected answers. A worker sends requests through the gateway and records per-combination results. The standard workspace worker uses mock responses and limits a plan to eight calls. A separate live run recorded latency, cost and model attribution. Exact matching is appropriate for short labels. It does not measure open-ended quality.
 
-## State and recovery
+**A/B routing** sends one non-streaming request to the chosen arm. The lab verifies the team key, hashes the trial ID with the opaque cohort ID and maps it into 10,000 buckets. A configured split is a probability across cohorts. Repeat requests from the same cohort stay assigned to the same arm. The lab forwards to the standard gateway, where the ordinary policy, retry and budget checks still apply. Reports distinguish assigned arm, actual provider, fallback count, latency and settled usage. Stopping a trial preserves its reports. This experiment does not mirror requests to a shadow provider.
 
-| State | Location | Operational consequence |
-| --- | --- | --- |
-| Teams, key records, policies and releases | PostgreSQL | Both services require the database |
-| Reservations and settled usage | PostgreSQL | Reconcile unresolved attempts before treating funds as available |
-| Rate limits | Redis | Monitor Redis availability separately from the database |
-| Semantic cache | PostgreSQL with pgvector | Bypass cache when the encoder is unavailable |
-| Trace events awaiting persistence | Bounded queue in gateway memory | A crash or saturation can lose telemetry |
-| Persisted traces and evaluation jobs | PostgreSQL | Trace writes may lag HTTP completion. Evaluation progress requires a worker |
-| Synthetic refunds | Local SQLite file | CLI and web app share state for one operating-system user |
+**MCP** uses stdio locally and reads HTTPS reports. The team companion offers four read-only tools scoped to one report key. The separate six-tool companion combines public data and privileged operator reports. Neither companion needs a provider credential.
 
-The console uses different credentials for administration and trace lookup. The refund web process holds a team key on the server and sends inference requests only to the loopback gateway. Its fixed synthetic order catalogue and local ledger are intended for a single-user demonstration.
+**Refunds** use the gateway for model interaction. The application validates tool arguments, checks the order, determines eligibility and amount, then records one simulated result. A damaged or incorrect item is eligible through day seven. A cancelled order requires the cancellation reason. No payment processor is connected.
 
-## Experiment routing and reporting
+## Operations and limitations
 
-Nginx forwards the optional /lab/ routes to a single process on loopback port 8019. It checks team membership and chooses a model by hashing the trial ID with an opaque cohort ID. The same cohort stays in its assigned arm for that trial. The live gateway on port 8016 handles inference, policies, retries and accounting. The standard chat endpoint remains independent of the experiment service.
+The broker runs as a single worker on the configured origin. Its secure, HTTP-only, strict same-site cookie is scoped to /workspace/ for 24 hours. Use the [workspace configuration](workspace20/README.md) and [lab configuration](phase19/README.md) when reviewing reverse proxy and host assumptions. Protect server credentials and coordinate backups across the separate stores. A worker crash can leave temporary keys or incomplete jobs requiring attention.
 
-SQLite stores assignments, request IDs, serving providers and timings. Reports join PostgreSQL reservations by team and request ID, separating fallback from assignment and unresolved attempts from settled totals. A crash can leave an unfinished event. The public report exposes only selected synthetic aggregates. A [local MCP server](phase19/README.md#mcp-client) reads HTTPS reports and requires an operator token for private data.
+The measured [50-stream benchmark](docs/submission/BENCHMARK.md) missed the latency target. Before increasing concurrency, measure queueing, connection acquisition, reservation transactions and scheduling separately. Repeat the same workload after each change. A durable event queue and shared account and experiment storage would address trace loss and multi-host coordination at additional operational cost.
+
+[Core design notes](docs/submission/DESIGN.md) · [API examples](docs/submission/API.md) · [Evidence matrix](docs/submission/AUDIT.md) · [Home](README.md)
