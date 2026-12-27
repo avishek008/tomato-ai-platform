@@ -48,3 +48,48 @@ The warm pool eliminated new connections during measurement, yet cumulative chec
 ### Reproduce the original burst
 
 From the checkout root with the development database, Redis and virtual environment prepared, run `.venv/bin/python -B scripts/bench1819.py`. The benchmark starts temporary loopback processes and uses mock inference. It creates synthetic development records and attempts to revoke the test key and suspend the team during cleanup. The command reproduces the original burst. The later diagnostic runs used additional timing probes.
+
+## Team distribution under concurrent streaming
+
+On 27 December 2026 at commit `4869a43`, one local gateway worker handled four bursts in shared, spread, spread, shared order. Each burst used two serial warmups and 50 concurrent streaming requests, with a two-second mock pause after the first chunk, disabled cache and a 3+2 SQLAlchemy pool. Each shared burst used one team key. Spread bursts used one key per team across 50 teams.
+
+| Duration in ms | Shared | Spread | Change |
+| --- | ---: | ---: | ---: |
+| Gateway excluding mock provider | 1,992.25 | 1,045.56 | −47.5% |
+| First response body | 1,708.33 | 968.53 | −43.3% |
+| Budget reservation | 1,343.76 | 654.51 | −51.3% |
+| Budget settlement | 286.57 | 120.61 | −57.9% |
+| Connection acquisition | 1,638.35 | 903.20 | −44.9% |
+| Team locking SQL | 336.74 | 18.16 | −94.6% |
+| SQL execution | 359.46 | 101.70 | −71.7% |
+| Rate checks | 30.94 | 22.26 | −28.0% |
+
+Each value averages two nearest-rank run p95s. Timers overlap. The paired differences in gateway p95 were −830.53 and −1,062.86 ms. Both comparisons favored spread traffic. The team locking query includes SQL execution and scheduling. Spreading traffic also changes key distribution. These results suggest contention on shared state but cannot isolate lock wait or establish a code optimization.
+
+All 200 measured requests streamed successfully with 50 overlapping response bodies in each burst. All 208 requests including warmups matched traces, key attribution and settled balances. No holds remained for these teams. Cleanup revoked 50 keys and suspended 50 teams. **None of the four bursts met the gateway target below 50 ms p95.** Connection acquisition remained high even with independent teams.
+
+## Connection ceiling under shared and distributed load
+
+27 December 2026, commit `4869a43`. Each fresh gateway worker retained three connections. Overflow slots changed from two to seven, allowing at most five or ten connections. Every burst reached its configured ceiling and 50 overlapping SSE response bodies. The workload retained the two warmups and 50 measured requests. Each shared burst used a different team from the same synthetic cohort.
+
+| Burst | Layout | Cap | Gateway p95 ms | Checkout p95 ms | Held p95 ms | Team locking SQL p95 ms |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | shared | 5 | 1899.71 | 1692.39 | 250.96 | 175.88 |
+| 2 | shared | 10 | 1881.12 | 1413.15 | 478.54 | 401.26 |
+| 3 | spread | 5 | 860.18 | 771.52 | 157.95 | 21.18 |
+| 4 | spread | 10 | 925.46 | 753.78 | 236.24 | 36.88 |
+| 5 | spread | 10 | 943.15 | 749.09 | 246.63 | 38.03 |
+| 6 | spread | 5 | 961.20 | 861.18 | 157.45 | 20.67 |
+| 7 | shared | 10 | 2048.36 | 1475.97 | 550.61 | 378.01 |
+| 8 | shared | 5 | 1533.56 | 1320.36 | 236.75 | 178.51 |
+
+Mean of the two gateway p95s by condition, excluding measured mock provider time
+
+| Layout | Five connections | Ten connections | Change | Paired changes, ten minus five |
+| --- | ---: | ---: | ---: | --- |
+| Shared | 1,716.64 ms | 1,964.74 ms | +14.5% | −18.60 ms, +514.80 ms |
+| Spread | 910.69 ms | 934.30 ms | +2.6% | +65.28 ms, −18.06 ms |
+
+**Retain the five-connection ceiling.** Each layout improved in one pair and regressed in the other. The larger pool reduced average checkout p95 by 4.1% and 8.0%, respectively, while cumulative connection holding time p95 rose 111.0% and 53.1%. The observed trade-off does not establish the cause of the waits. Further profiling should separate transaction lifetime, server-side waits and application scheduling before changing the budget path.
+
+All 400 measured streams and 16 warmups matched trace IDs, key attribution and settled balances. No test holds remained. All 50 keys were revoked and 50 teams suspended. Zero of eight bursts met the gateway target below 50 ms p95. These local results do not predict hosted performance or clear earlier live reconciliation items.
