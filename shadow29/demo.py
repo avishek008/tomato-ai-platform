@@ -27,6 +27,6 @@ if __name__ == "__main__":
     from .client import ShadowClient
     keys = [getpass.getpass("Dedicated " + role + " team key: ").strip()
             for role in ("primary", "candidate")]
-    options = dict(base_url="https://16.179.255.152", timeout=90, trust_env=False)
+    options = dict(base_url="https://15.134.188.95", timeout=90, trust_env=False)
     with httpx.Client(**options) as primary, httpx.Client(**options) as candidate:
         print(json.dumps(demo(ShadowClient, primary, candidate, keys), indent=2))

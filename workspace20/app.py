@@ -8,7 +8,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-ORIGIN = "https://16.179.255.152"
+ORIGIN = "https://15.134.188.95"
 COOKIE = "__Secure-tomato-session"
 ID = r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}"
 PROMPT = "/prompts/" + ID

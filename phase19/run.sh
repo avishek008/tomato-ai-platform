@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 ROOT=$PWD
 repo="$HOME/tomato-ai-platform"
 py="$repo/.venv/bin/python"
-ip=16.179.255.152
+ip=15.134.188.95
 opts=(-o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 -i "$HOME/.ssh/tomato-ai-key.pem")
 remote(){ ssh "${opts[@]}" "ubuntu@$ip" "$@"; }
 rollback(){ remote 'sudo -n bash /opt/tomato-phase19/rollback.sh'; }
@@ -49,7 +49,7 @@ tar -czf - server.sh rollback.sh tomato-lab.service experiments/*.{py,js,html,cs
 if ! "$py" -B - <<'PY'
 import httpx,sys
 from pathlib import Path
-with httpx.Client(base_url='https://16.179.255.152',timeout=20,trust_env=False) as c:
+with httpx.Client(base_url='https://15.134.188.95',timeout=20,trust_env=False) as c:
     for path,status in [('/',200),('/refunds/orders',200),('/api/eval/providers',200),('/lab/',200),('/lab/style.css',200),('/lab/app.js',200),('/lab/demo',200),('/lab/trials',401),('/api/admin/teams',401),('/v1/traces',401)]:
         r=c.get(path)
         print(path,r.status_code)
@@ -59,4 +59,4 @@ with httpx.Client(base_url='https://16.179.255.152',timeout=20,trust_env=False) 
 PY
 then rollback; exit 1; fi
 bash check-mcp.sh --live
-echo 'PASS public https://16.179.255.152/lab/ . No synthetic chat yet.'
+echo 'PASS public https://15.134.188.95/lab/ . No synthetic chat yet.'

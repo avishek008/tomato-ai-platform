@@ -2,7 +2,7 @@
 
 Tomato gives each team an OpenAI-compatible chat endpoint with its own keys, routing policy, spending limits and request history. A single request ID connects the answer to its trace and provider attempts. A team can compare prompt revisions offline or split live requests between models.
 
-[Workspace](https://16.179.255.152/) · [Public comparison](https://16.179.255.152/lab/) · [Refund simulator](https://16.179.255.152/refunds/) · [Architecture](ARCHITECTURE.md) · [Requirements and evidence](docs/submission/AUDIT.md)
+[Workspace](https://15.134.188.95/) · [Public comparison](https://15.134.188.95/lab/) · [Refund simulator](https://15.134.188.95/refunds/) · [Architecture](ARCHITECTURE.md) · [Requirements and evidence](docs/submission/AUDIT.md)
 
 ## Hosted access
 
@@ -21,7 +21,7 @@ A new team starts at 15 requests per minute, 10,000 tokens and ₹2. The workspa
 
 ## Gateway contract
 
-Use [provider discovery](https://16.179.255.152/api/eval/providers) for the configured names. The evaluator can provision a disposable team with `POST /api/eval/team` and use its returned `api_key`. This creates persistent records. Regular users can issue a team key in the workspace.
+Use [provider discovery](https://15.134.188.95/api/eval/providers) for the configured names. The evaluator can provision a disposable team with `POST /api/eval/team` and use its returned `api_key`. This creates persistent records. Regular users can issue a team key in the workspace.
 
 The following example sends **one live request** from a Python environment with HTTPX installed. It may incur charges. Paste the team key at the hidden prompt.
 
@@ -30,7 +30,7 @@ from getpass import getpass
 import httpx
 
 response = httpx.post(
-    "https://16.179.255.152/v1/chat/completions",
+    "https://15.134.188.95/v1/chat/completions",
     headers={"Authorization": "Bearer " + getpass("Team key ").strip()},
     json={
         "model": "auto",

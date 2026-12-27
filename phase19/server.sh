@@ -76,6 +76,6 @@ sudo -n install -m644 after.conf "$conf"
 sudo -n nginx -t
 sudo -n systemctl reload nginx
 sleep 2
-curl -q --noproxy '*' --resolve 16.179.255.152:443:127.0.0.1 -fsS --max-time 10 https://16.179.255.152/lab/demo | "$py" -c 'import json,sys; assert set(json.load(sys.stdin)["arms"])=={"A","B"}'
+curl -q --noproxy '*' --resolve 15.134.188.95:443:127.0.0.1 -fsS --max-time 10 https://15.134.188.95/lab/demo | "$py" -c 'import json,sys; assert set(json.load(sys.stdin)["arms"])=={"A","B"}'
 trap - ERR HUP INT TERM
 echo 'PASS installed /lab/. Gateway, admin UI and refund services unchanged.'

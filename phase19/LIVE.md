@@ -1,6 +1,6 @@
 # Hosted verification on 27 December 2026
 
-[View the experiment](https://16.179.255.152/lab/) or [read the aggregate JSON](https://16.179.255.152/lab/demo). Both are public. Trial `f510ccd8-b51c-4c7c-8e85-ab45a357e735` is stopped. The test key was revoked and its team suspended.
+[View the experiment](https://15.134.188.95/lab/) or [read the aggregate JSON](https://15.134.188.95/lab/demo). Both are public. Trial `f510ccd8-b51c-4c7c-8e85-ab45a357e735` is stopped. The test key was revoked and its team suspended.
 
 ## Routing and accounting
 

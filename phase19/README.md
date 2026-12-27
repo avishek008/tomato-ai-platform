@@ -4,12 +4,12 @@ This optional service handles explicit A/B traffic. It runs on loopback port 801
 
 ## Installation on the existing Tomato host
 
-Run commands from the folder containing this file. The scripts target the Ubuntu laptop and its existing deployment at 16.179.255.152. They assume an authenticated SSH host, the existing Python 3.12 virtual environment, Node and the current live deployment with Groq and OpenRouter. Review the scripts before running them.
+Run commands from the folder containing this file. The scripts target the Ubuntu laptop and its existing deployment at 15.134.188.95. They assume an authenticated SSH host, the existing Python 3.12 virtual environment, Node and the current live deployment with Groq and OpenRouter. Review the scripts before running them.
 
 1. Run `bash run.sh --check`. This runs the gateway tests, JS syntax check and real MCP stdio handshake with offline fixtures. A separate Python environment under ~/.local/share/tomato-mcp-19 installs the MCP SDK from PyPI. No EC2 connection, key entry or inference.
 2. Run `bash run.sh --deploy` and confirm INSTALL. This installs a separate service, verifies private control access and adds a single /lab/ location and redirect. It backs up Nginx, tests its configuration and reloads it. Keep SSH open. On an installation error check the output before retrying. Code and state can remain after rollback. The installer refuses to overwrite existing installations.
 3. Run `bash run.sh --live` only if you accept possible charges and have quota. Confirm LIVE to create a synthetic team, route one new completion to each arm and verify assigned provider, success and ledger settlement. The test stops the trial, revokes its key and suspends its team. Synthetic rows and accounting persist. If interrupted, check the printed team ID and revoke its keys before suspension. A provider error, fallback or incomplete accounting prevents publication of that sample. Retry later only if quota allows. Two calls establish routing, not statistical significance.
-4. Visit https://16.179.255.152/lab/ and check the two public arms. The MCP tools tab previews the same HTTP reports. The MCP protocol runs separately in the companion below.
+4. Visit https://15.134.188.95/lab/ and check the two public arms. The MCP tools tab previews the same HTTP reports. The MCP protocol runs separately in the companion below.
 5. From the downloaded folder, `bash run.sh --copy` copies this directory into a clean ~/tomato-ai-platform/phase19 checkout for review. Do not commit credentials or runtime databases. No automatic Git writes beyond the new files.
 6. `bash run.sh --rollback` restores Nginx if the deployed file is still unchanged and disables the lab. Revert this layer before any older live-gateway rollback. It does not remove stored records. No live public chat routes are switched to the lab.
 
@@ -17,13 +17,13 @@ Run commands from the folder containing this file. The scripts target the Ubuntu
 
 Use the lab's Admin sign in with your existing administrator token. It is kept in page memory until reload. Select an active team, give the experiment a name without personal information, set B's traffic percentage (0–100), and create it. The assignment is stable for a fixed trial ID and opaque cohort header. Stop and recreate a trial to change weights. Never use names, emails, phone numbers or account identifiers as cohort strings.
 
-Point an OpenAI-compatible client at the base URL https://16.179.255.152/lab/trials/EXPERIMENT_UUID/v1. Supply a key for that experiment's team, set the extra header X-Tomato-Cohort to a random persistent identifier, and send a non-streaming chat with model auto. Example using environment variables provided by the caller:
+Point an OpenAI-compatible client at the base URL https://15.134.188.95/lab/trials/EXPERIMENT_UUID/v1. Supply a key for that experiment's team, set the extra header X-Tomato-Cohort to a random persistent identifier, and send a non-streaming chat with model auto. Example using environment variables provided by the caller:
 
 ```python
 import httpx, os
 from uuid import UUID
 trial = UUID(os.environ["EXPERIMENT_ID"])
-r = httpx.post(f"https://16.179.255.152/lab/trials/{trial}/v1/chat/completions",
+r = httpx.post(f"https://15.134.188.95/lab/trials/{trial}/v1/chat/completions",
     headers={"Authorization":"Bearer "+os.environ["TEAM_KEY"],
              "X-Tomato-Cohort":"synthetic-034"},
     json={"model":"auto","messages":[{"role":"user","content":"What is a tomato?"}]},

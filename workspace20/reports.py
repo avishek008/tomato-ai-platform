@@ -9,7 +9,7 @@ mcp=FastMCP("Tomato workspace")
 def read(path,params=None):
     key=os.environ.get("TOMATO_WORKSPACE_KEY","")
     if not key.startswith("wr_"):raise ValueError("Workspace report key required")
-    r=httpx.get("https://16.179.255.152/workspace/reports/"+path,
+    r=httpx.get("https://15.134.188.95/workspace/reports/"+path,
         headers={"Authorization":"Bearer "+key},params=params,trust_env=False,timeout=15)
     if not r.is_success:raise ValueError("Check access and report key expiration")
     return r.json()
